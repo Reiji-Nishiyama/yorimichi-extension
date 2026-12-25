@@ -43,7 +43,7 @@ describe('既存のメモの読み込み', () => {
     const raw = `［ヨリミチ］地球ロックは柵へ
 自転車: サドルかけ/地球ロック〇/ふかふか/地球ロック×
 キャパ：4〜6人／テラス○
-止まり木度：段差注意／工具○
+ホスピタリティ：段差注意／工具○
 実績：6人 2026/11／12人
 確認：2026/11
 Strava：https://www.strava.com/routes/1 https://example.com/
@@ -74,6 +74,10 @@ Strava：https://www.strava.com/routes/1 https://example.com/
     const loaded = formFromNote(parseNote('［ヨリミチ］\n実績：6人 2026/11'), '店', now);
     expect(formatNote(toDraft({ ...loaded, recordPeople: '8' }))).toContain('実績：8人 2026/12／6人 2026/11');
     expect(loaded.previousChecked).toBeUndefined();
+  });
+
+  it('旧い見出し「止まり木度」は「ホスピタリティ」に書き直す', () => {
+    expect(rewrite('［ヨリミチ］\n止まり木度：給水○')).toBe('［ヨリミチ］\nホスピタリティ：給水○\n確認：2026/12');
   });
 
   it('目印のないメモは、その他に入れる', () => {

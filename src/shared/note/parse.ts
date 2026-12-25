@@ -95,7 +95,7 @@ function parseLine(note: YorimichiNote, line: string): void {
     case 'parking':
     case 'seats':
     case 'welcome':
-      return parseSection(note, heading, value);
+      return parseSection(note, heading, value, label);
     case 'records':
       return parseRecords(note, value);
     case 'checked':
@@ -110,11 +110,16 @@ function parseLine(note: YorimichiNote, line: string): void {
   }
 }
 
-function parseSection(note: YorimichiNote, key: SectionKey, value: string): void {
+function parseSection(note: YorimichiNote, key: SectionKey, value: string, written: string): void {
   const { label, range } = SECTIONS[key];
   const target = note[key] as Record<string, unknown>;
-  for (const token of value.split(TOKEN_SEPARATOR).map((t) => t.trim())) {
-    if (!token) continue;
+  const tokens = value.split(TOKEN_SEPARATOR).map((t) => t.trim()).filter(Boolean);
+  // 「ホスピタリティ：過ごしやすい」のような文は、語に分けずそのまま残す
+  if (key === 'welcome' && !tokens.some((t) => TOKENS.welcome.has(normalize(t)))) {
+    note.notes.push({ label: written, text: value });
+    return;
+  }
+  for (const token of tokens) {
     const normalized = normalize(token);
     let found = TOKENS[key].get(normalized);
     if (!found && range) {

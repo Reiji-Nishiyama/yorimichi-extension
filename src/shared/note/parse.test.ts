@@ -66,7 +66,9 @@ describe('仕様の表（03-note-format.md 5章）', () => {
     ['[ヨリミチ]\n駐輪: サドル掛け/地球ロック〇/席からO', { parking: { ...parking, visibleFromSeat: 'good' } }],
     [line('キャパ：５〜８人'), { seats: { groupSize: { min: 5, max: 8 } } }],
     [line('キャパ：9人以上'), { seats: { groupSize: { min: 9, max: null } } }],
+    [line('ホスピタリティ：ジャージ歓迎／給水○'), { welcome: { jersey: 'good', water: 'good' } }],
     [line('止まり木度：ジャージ歓迎／給水○'), { welcome: { jersey: 'good', water: 'good' } }],
+    [line('営業：水曜定休'), { notes: [{ label: '営業', text: '水曜定休' }] }],
     [line('ホスピタリティ：過ごしやすい'), { notes: [{ label: 'ホスピタリティ', text: '過ごしやすい' }] }],
     [line('その他：店主も自転車乗り／ケーキ推し'), { notes: [{ label: 'その他', text: '店主も自転車乗り／ケーキ推し' }] }],
     [
@@ -128,7 +130,7 @@ describe('書き方の揺れ', () => {
   );
 
   it.each(['／', '/', '・', '、', ',', '，'])('区切り %s', (s) =>
-    expectNote(line(`止まり木度：給水○${s}トイレ×`), { welcome: { water: 'good', toilet: 'bad' } }),
+    expectNote(line(`ホスピタリティ：給水○${s}トイレ×`), { welcome: { water: 'good', toilet: 'bad' } }),
   );
 
   it('CRLFの改行', () => {
@@ -146,7 +148,7 @@ describe('見出しと語の別名', () => {
   it.each(['キャパ', '席', '人数'])('%s', (label) =>
     expectNote(line(`${label}：テラス○`), { seats: { terrace: 'good' } }),
   );
-  it.each(['止まり木度', '歓迎度', '居心地', 'サイクリスト歓迎'])('%s', (label) =>
+  it.each(['ホスピタリティ', '止まり木度', '歓迎度', '居心地', 'サイクリスト歓迎'])('%s', (label) =>
     expectNote(line(`${label}：給水○`), { welcome: { water: 'good' } }),
   );
   it.each(['その他', 'メモ', 'ひとこと'])('%s', (label) =>
@@ -167,7 +169,7 @@ describe('見出しと語の別名', () => {
     ['給水OK', { water: 'good' }],
     ['給水可', { water: 'good' }],
     ['テイクアウト○', { takeout: 'good' }],
-  ])('%s', (token, welcome) => expectNote(line(`止まり木度：${token}`), { welcome }));
+  ])('%s', (token, welcome) => expectNote(line(`ホスピタリティ：${token}`), { welcome }));
 
   it.each<[string, YorimichiNote['parking']]>([
     ['輪行袋なら持込○', { carryIn: 'caution' }],
@@ -187,7 +189,6 @@ describe('解釈に迷う書き方', () => {
     ['駐輪', '地球ロック△'],
     ['駐輪', '給水○'],
     ['駐輪', '8〜5台'],
-    ['止まり木度', 'シューズ×'],
     ['確認', '2026/13'],
     ['確認', '去年の秋'],
     ['実績', 'たくさん'],
@@ -205,8 +206,16 @@ describe('解釈に迷う書き方', () => {
     });
   });
 
+  it('ホスピタリティの行は、知っている語がなければ文章として、あれば残りを未解釈として残す', () => {
+    expectNote(line('ホスピタリティ：静か、広い'), { notes: [{ label: 'ホスピタリティ', text: '静か、広い' }] });
+    expectNote(line('止まり木度：給水○／シューズ×'), {
+      welcome: { water: 'good' },
+      unparsed: [{ label: 'ホスピタリティ', token: 'シューズ×' }],
+    });
+  });
+
   it('空気入れと工具は別々に読む', () => {
-    expectNote(line('止まり木度：空気入れ×／工具○'), { welcome: { pump: 'bad', tools: 'good' } });
+    expectNote(line('ホスピタリティ：空気入れ×／工具○'), { welcome: { pump: 'bad', tools: 'good' } });
   });
 });
 

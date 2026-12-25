@@ -231,7 +231,7 @@ test('書いたメモをコピーしてメモ欄に貼り、読み直すと絞�
   await panel.getByLabel('その他（ひとこと）').fill('峠の\n茶屋');
 
   const expected =
-    '［ヨリミチ］\n駐輪：サドル掛け／地球ロック○\nキャパ：5〜8人\n止まり木度：工具○\n実績：9人 2026/11\n確認：2026/12\nその他：峠の 茶屋';
+    '［ヨリミチ］\n駐輪：サドル掛け／地球ロック○\nキャパ：5〜8人\nホスピタリティ：工具○\n実績：9人 2026/11\n確認：2026/12\nその他：峠の 茶屋';
   expect(await panel.locator('.preview .raw').textContent()).toBe(expected);
   await panel.setViewportSize({ width: 320, height: 800 });
   expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

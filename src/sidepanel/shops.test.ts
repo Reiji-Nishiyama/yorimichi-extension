@@ -3,7 +3,7 @@ import { badgesOf, filterShops, NO_FILTERS, peopleText, toShop, type Filters } f
 
 const make = (name: string, note: string, index = 0) => toShop({ index, name, subtitle: '', note });
 const shops = [
-  make('全部入り', '［ヨリミチ］\n駐輪：サドル掛け／地球ロック○／席から○／持込○／屋根○\nキャパ：9人以上\n止まり木度：ジャージ○／シューズ○／給水○／工具○／トイレ○'),
+  make('全部入り', '［ヨリミチ］\n駐輪：サドル掛け／地球ロック○／席から○／持込○／屋根○\nキャパ：9人以上\nホスピタリティ：ジャージ○／シューズ○／給水○／工具○／トイレ○'),
   make('ほどほど', '［ヨリミチ］\n駐輪：ラックなし／地球ロック×／席から△／持込△\nキャパ：〜4人\nその他：聖地'),
   make('実績のみ', '［ヨリミチ］\n実績：6人 2026/11'),
   make('ふつうのメモ', 'ジャージ○ でも目印なし'),

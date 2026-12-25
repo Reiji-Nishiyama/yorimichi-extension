@@ -26,7 +26,7 @@ export const ja = {
   peopleAny: '指定なし',
   peopleAtLeast: (n: number) => `${n}人以上`,
   parking: '駐輪',
-  welcome: '止まり木度',
+  welcome: 'ホスピタリティ',
   flags: {
     groundLock: '地球ロック',
     visibleFromSeat: '席から見える',

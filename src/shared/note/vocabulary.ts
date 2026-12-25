@@ -59,8 +59,9 @@ const seats: Section<Seats> = {
 };
 
 const welcome: Section<Welcome> = {
-  label: '止まり木度',
-  aliases: ['歓迎度', '居心地', 'サイクリスト歓迎'],
+  label: 'ホスピタリティ',
+  // 「止まり木度」は旧い見出し。既にあるメモのために読み続ける
+  aliases: ['止まり木度', '歓迎度', '居心地', 'サイクリスト歓迎'],
   marks: [
     { field: 'jersey', word: 'ジャージ', allowed: ALL },
     { field: 'shoes', word: 'シューズ', allowed: ['good', 'caution'] },
