@@ -159,6 +159,16 @@ export function buttonLines(button: HTMLElement): string[] {
   return cleanLines(button.innerText).filter(Boolean);
 }
 
+/** お店のメモ欄。閲覧のみのリストなどでなければ undefined。2つ以上あるときも決められないので undefined */
+export function findNoteField({ header, scroller }: LocatedList, button: HTMLElement): HTMLTextAreaElement | undefined {
+  const buttons = findPlaceButtons(scroller, header.element);
+  const fields = nodesAfter(button, itemLevels(buttons, scroller, header.element))
+    .filter((n) => n instanceof HTMLElement)
+    .flatMap((n) => (n instanceof HTMLTextAreaElement ? [n] : [...n.querySelectorAll('textarea')]))
+    .filter((f) => isVisible(f) && !f.disabled && !f.readOnly);
+  return fields.length === 1 ? fields[0] : undefined;
+}
+
 function readItems(scroller: HTMLElement, headerEl: HTMLElement): ListItem[] {
   const buttons = findPlaceButtons(scroller, headerEl);
   const levels = itemLevels(buttons, scroller, headerEl);
@@ -193,18 +203,23 @@ function noteText(el: HTMLElement): string {
   return values.length > 0 ? values.join('\n') : visibleText(el);
 }
 
-/** お店の範囲の中で、buttonのあとに続く文字をメモとして読む（改行はそのまま） */
-function readNote(button: HTMLElement, levels: number): string {
-  const parts: string[] = [];
+/** お店の範囲の中で、buttonのあとに続くもの */
+function nodesAfter(button: HTMLElement, levels: number): ChildNode[] {
+  const nodes: ChildNode[] = [];
   let el: HTMLElement = button;
   for (let i = 0; i < levels; i++) {
     for (let s = el.nextSibling; s; s = s.nextSibling) {
-      if (s instanceof HTMLElement) parts.push(noteText(s));
-      else if (s.nodeType === Node.TEXT_NODE) parts.push(s.nodeValue ?? '');
+      nodes.push(s);
     }
     el = el.parentElement!;
   }
-  return parts
+  return nodes;
+}
+
+/** buttonのあとに続く文字をメモとして読む（改行はそのまま） */
+function readNote(button: HTMLElement, levels: number): string {
+  return nodesAfter(button, levels)
+    .map((n) => (n instanceof HTMLElement ? noteText(n) : n.nodeType === Node.TEXT_NODE ? (n.nodeValue ?? '') : ''))
     .map((p) => cleanLines(p).join('\n').trim())
     .filter(Boolean)
     .join('\n');

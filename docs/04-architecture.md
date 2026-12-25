@@ -165,6 +165,19 @@ while (sc && !(sc.scrollHeight > sc.clientHeight + 50 &&
 - お店の詳細が一覧と入れ替わって一覧が画面にないときは、ブラウザの「戻る」で一覧に戻ってから探す（ヨリミチが開いたお店を表示しているときだけ）
 - クリックのあと、URLがそのお店のものに変わったことを確かめてから成功とする
 
+### メモ欄に入力する
+
+Googleマップのメモ欄は、入力した時点で保存される（2026年12月、利用者が確認）。取り消しが効かない前提で、次の順に進める。
+
+1. リストIDが、パネルで読み込んだリストと同じことを確かめる
+2. お店の項目を「お店を開く」と同じ方法で探す（一覧が画面になければ戻る）。店名で1つに決められなければやめる
+3. 項目の中の表示中の `textarea` をメモ欄とみなす。ちょうど1つでなければやめる（閲覧のみのリストなど）
+4. メモ欄のいまの内容が、パネルが読み込んだメモと同じことを確かめる。違えば（ほかの人が書き換えた等）やめる
+5. 文面を入力し、少し待ってから、メモ欄が入力した文面のままかを確かめる
+6. 結果をパネルに返す。元の内容も返し、「元のメモに戻す」に使う（メモリ上だけに持つ）
+
+確かめられるのは画面のメモ欄までで、Googleに保存されたことまではわからない。文言でもそう伝える。
+
 ### 失敗の検出
 
 次のどれかに当てはまれば「読み取れませんでした」とする。推測で埋めない。
@@ -186,6 +199,8 @@ while (sc && !(sc.scrollHeight > sc.clientHeight + 50 &&
 | `list/error` | content → panel | `{ reason: 'no-items' | 'no-scroller' | 'count-mismatch' | 'unknown' }` |
 | `place/open` | panel → content | `{ index, name }` |
 | `place/opened` | content → panel | `{ index, ok: boolean }` |
+| `note/write` | panel → content | `{ listId, index, name, expected, text }`（`expected` は読み込んだときのメモ） |
+| `note/written` | content → panel | `{ index, ok: true, previous }` または `{ index, ok: false, reason: 'no-shop' | 'no-field' | 'changed' | 'too-long' | 'unknown' }` |
 
 - `subtitle` は評価・価格帯・ジャンルの行（表示の補助。保存しない）
 - サイドパネルは受け取った `note` を parser に通し、`YorimichiNote` にしてから表示・絞り込みに使う

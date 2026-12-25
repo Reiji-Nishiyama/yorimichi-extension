@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatNote } from '../shared/note/format';
 import { parseNote } from '../shared/note/parse';
-import { formFromNote, hasContent, hasInvalidStrava, newForm, toDraft, type NoteForm } from './form';
+import { findWriteTarget, formFromNote, hasContent, hasInvalidStrava, newForm, toDraft, type NoteForm } from './form';
 
 const form = (change: Partial<NoteForm> = {}): NoteForm => ({ ...newForm(new Date(2026, 8, 5)), ...change });
 const text = (change: Partial<NoteForm>) => formatNote(toDraft(form(change)));
@@ -82,5 +82,24 @@ Strava：https://www.strava.com/routes/1 https://example.com/
 
   it('目印のないメモは、その他に入れる', () => {
     expect(rewrite('おいしい\nパン屋')).toBe('［ヨリミチ］\n確認：2026/12\nその他：おいしい パン屋');
+  });
+});
+
+describe('入力するお店を決める', () => {
+  const items = ['A店', 'B店', 'B店'].map((name, index) => ({ index, name, subtitle: '', note: '' }));
+  const list = { listId: 'L', items, total: 3, complete: true };
+  const b2 = { listId: 'L', index: 2, name: 'B店' };
+
+  it('一覧から選んだお店は、同じ名前があっても決まる', () => {
+    expect(findWriteTarget(form({ shop: b2 }), undefined, list)).toEqual(b2);
+  });
+  it('店名だけのときは、1つに決まる場合に限る', () => {
+    expect(findWriteTarget(form({ shopName: 'A店' }), 'B店', list)?.index).toBe(0);
+    expect(findWriteTarget(form(), 'A店', list)?.index).toBe(0);
+    expect(findWriteTarget(form({ shopName: 'B店' }), undefined, list)).toBeUndefined();
+    expect(findWriteTarget(form(), undefined, list)).toBeUndefined();
+  });
+  it('別のリストのお店には入力しない', () => {
+    expect(findWriteTarget(form({ shop: { ...b2, listId: 'X' } }), undefined, list)).toBeUndefined();
   });
 });

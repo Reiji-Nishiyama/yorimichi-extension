@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from 'preact/hooks';
 import { browser, type Browser } from 'wxt/browser';
 import { PORT_NAME, type ContentMessage, type PanelMessage } from '../shared/messages';
-import { reduce, shouldAutoCollect } from './state';
+import { reduce, shouldAutoCollect, type WriteTarget } from './state';
 
 const RECONNECT_MS = 1000;
 
@@ -40,6 +40,10 @@ export function usePage(tabId: number | undefined) {
     dispatch({ type: 'open-requested', index });
     portRef.current?.postMessage({ type: 'place/open', index, name } satisfies PanelMessage);
   }, []);
+  const write = useCallback((target: WriteTarget, expected: string, text: string, undoing: boolean) => {
+    dispatch({ type: 'write-requested', target, text, undoing });
+    portRef.current?.postMessage({ type: 'note/write', ...target, expected, text } satisfies PanelMessage);
+  }, []);
   const closeDetail = useCallback(() => dispatch({ type: 'detail-closed' }), []);
 
   const autoListId = shouldAutoCollect(state);
@@ -47,5 +51,5 @@ export function usePage(tabId: number | undefined) {
     if (autoListId) collect(autoListId);
   }, [autoListId, collect]);
 
-  return { state, collect, open, closeDetail };
+  return { state, collect, open, write, closeDetail };
 }

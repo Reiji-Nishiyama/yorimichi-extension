@@ -1,3 +1,4 @@
+import { type LoadedList, type WriteTarget } from './state';
 import type { NoteDraft } from '../shared/note/format';
 import { isStravaUrl } from '../shared/note/parse';
 import { OTHER } from '../shared/note/vocabulary';
@@ -23,6 +24,10 @@ export interface NoteForm {
   previousChecked?: string;
   /** 入力を始めたときに開いていたお店。別のお店に貼る間違いを防ぐ */
   shopName?: string;
+  /** 一覧から選んで書き始めたお店 */
+  shop?: WriteTarget;
+  /** フォームのもとにしたメモ。空文字は、新しく書き始めたもの */
+  baseNote: string;
 }
 
 export const CAPACITY_CHOICES: Range[] = [
@@ -50,12 +55,23 @@ export function newForm(now = new Date()): NoteForm {
     strava: '',
     other: '',
     extra: '',
+    baseNote: '',
   };
+}
+
+/** フォームのメモを入力するお店を、読み込んだ一覧から決める。1つに決まらなければ undefined */
+export function findWriteTarget(form: NoteForm, openShop: string | undefined, list: LoadedList): WriteTarget | undefined {
+  const { shop } = form;
+  if (shop && shop.listId !== list.listId) return undefined;
+  if (shop && list.items[shop.index]?.name === shop.name) return shop;
+  const name = shop?.name ?? form.shopName ?? openShop;
+  const found = list.items.filter((i) => i.name === name);
+  return found.length === 1 ? { listId: list.listId, index: found[0]!.index, name: found[0]!.name } : undefined;
 }
 
 /** 既存のメモをフォームに読み込む。項目にできない行や語も extra に残し、書き直しで失わないようにする */
 export function formFromNote(note: YorimichiNote, shopName?: string, now?: Date): NoteForm {
-  const form = { ...newForm(now), shopName };
+  const form = { ...newForm(now), shopName, baseNote: note.raw };
   if (!note.isYorimichi) return { ...form, other: note.raw };
 
   const others = note.notes.filter((n) => n.label === OTHER.label);

@@ -16,6 +16,7 @@ import {
 } from '../form';
 import { ja, markText } from '../i18n/ja';
 import type { MarkField } from '../shops';
+import { sameTarget, type WriteState, type WriteTarget } from '../state';
 import { Chip, ChipGroup } from './Chips';
 import { Icon } from './Icon';
 
@@ -27,13 +28,19 @@ interface Props {
   onForm: (form: NoteForm) => void;
   /** いまGoogleマップで開いているお店 */
   openShop?: string;
+  /** メモ欄に入力するお店と、一覧で読んだメモ。1つに決まらなければ undefined */
+  target?: WriteTarget;
+  currentNote?: string;
+  write?: WriteState;
+  onWrite: (target: WriteTarget, expected: string, text: string, undoing: boolean) => void;
   /** 既存のメモを読み込む前の入力。元に戻せるように取っておく */
   replaced?: NoteForm;
   onLoad: (form: NoteForm) => void;
   onUndo: () => void;
 }
 
-export function Write({ form, onForm, openShop, replaced, onLoad, onUndo }: Props) {
+export function Write(props: Props) {
+  const { form, onForm, openShop, target, currentNote, write, onWrite, replaced, onLoad, onUndo } = props;
   const set = (change: Partial<NoteForm>) => onForm({ ...form, shopName: form.shopName ?? openShop, ...change });
   const setIn = (section: SectionKey, field: string, value: unknown) =>
     set({ [section]: { ...form[section], [field]: value } });
@@ -64,7 +71,7 @@ export function Write({ form, onForm, openShop, replaced, onLoad, onUndo }: Prop
         <div class="notice" role="alert">
           <p>{ja.otherShop(form.shopName!, openShop)}</p>
           <button type="button" class="primary" onClick={() => onForm(newForm())}>{ja.clearForm}</button>
-          <button type="button" class="link" onClick={() => onForm({ ...form, shopName: openShop })}>
+          <button type="button" class="link" onClick={() => onForm({ ...form, shopName: openShop, shop: undefined, baseNote: '' })}>
             {ja.keepForOpenShop}
           </button>
         </div>
@@ -75,7 +82,7 @@ export function Write({ form, onForm, openShop, replaced, onLoad, onUndo }: Prop
           <button type="button" class="link" onClick={onUndo}>{ja.undo}</button>
         </div>
       )}
-      <LoadNote onLoad={(raw) => onLoad(formFromNote(parseNote(raw), shopName))} />
+      <LoadNote onLoad={(raw) => onLoad({ ...formFromNote(parseNote(raw), shopName), shop: form.shop })} />
 
       <Fieldset title={ja.parking}>
         <Choice<Rack>
@@ -170,7 +177,18 @@ export function Write({ form, onForm, openShop, replaced, onLoad, onUndo }: Prop
         )}
       </Fieldset>
 
-      <Preview text={ready ? formatNote(draft) : undefined} />
+      <Preview text={ready ? formatNote(draft) : undefined}>
+        {(text) => (
+          <WriteNote
+            text={text}
+            baseNote={form.baseNote}
+            target={mismatch ? undefined : target}
+            currentNote={currentNote}
+            write={write}
+            onWrite={onWrite}
+          />
+        )}
+      </Preview>
       <button type="button" class="link" onClick={() => onForm(newForm())}>{ja.clearForm}</button>
     </form>
   );
@@ -197,7 +215,50 @@ function LoadNote({ onLoad }: { onLoad: (raw: string) => void }) {
   );
 }
 
-function Preview({ text }: { text?: string }) {
+/** 確かめた1件のお店のメモ欄に、ボタンを押したときだけ入力する */
+function WriteNote(
+  props: Pick<Props, 'target' | 'currentNote' | 'write' | 'onWrite'> & { text?: string; baseNote: string },
+) {
+  const { target, currentNote, write, onWrite, text, baseNote } = props;
+  const busy = write?.status === 'writing';
+  const existing = baseNote === '' && !!currentNote;
+  const result = write && sameTarget(write.target, target) ? write : undefined;
+  return (
+    <>
+      {text && !target && <p class="muted">{ja.writeUnavailable}</p>}
+      {text && target && existing && <p class="warn">{ja.hasExisting}</p>}
+      {text && target && !existing && (
+        <>
+          <p class="muted">{ja.writeHint(target.name)}</p>
+          <button
+            type="button"
+            class="primary"
+            disabled={busy || text === baseNote}
+            onClick={() => onWrite(target, baseNote, text, false)}
+          >
+            {ja.writeNote}
+          </button>
+        </>
+      )}
+      {result && (
+        <div role="status" class={result.status === 'failed' ? 'warn' : undefined}>
+          {result.status === 'failed' ? ja.writeFailed[result.reason!] : ja[result.status]}
+        </div>
+      )}
+      {result?.undo && !busy && (
+        <button
+          type="button"
+          class="link"
+          onClick={() => onWrite(result.target, result.undo!.expected, result.undo!.text, true)}
+        >
+          {ja.restore}
+        </button>
+      )}
+    </>
+  );
+}
+
+function Preview({ text, children }: { text?: string; children: (text?: string) => ComponentChildren }) {
   const [result, setResult] = useState<'copied' | 'failed'>();
   // 文面が変わったら「コピーしました」を消し、古い文面を貼る間違いを防ぐ
   useEffect(() => setResult(undefined), [text]);
@@ -220,8 +281,9 @@ function Preview({ text }: { text?: string }) {
       {text ? <p class="raw">{text}</p> : <p class="muted">{ja.previewEmpty}</p>}
       {text && <p class="muted">{ja.length(length, MAX_LENGTH)}</p>}
       {length > MAX_LENGTH && <p class="warn" role="alert">{ja.tooLong}</p>}
+      {children(text)}
       <div class="inline">
-        <button type="button" class="primary" disabled={!text} onClick={copy}>{ja.copy}</button>
+        <button type="button" class="secondary" disabled={!text} onClick={copy}>{ja.copy}</button>
         <span role="status">{result && (result === 'copied' ? ja.copied : ja.copyFailed)}</span>
       </div>
       <p>{ja.howToPaste}</p>

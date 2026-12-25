@@ -105,6 +105,18 @@ ul { list-style: none; }
   cursor: pointer;
 }
 
+.secondary {
+  min-height: 32px;
+  padding: 4px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.preview .primary { justify-self: start; }
+.secondary:disabled,
 .primary:disabled { background: var(--surface-sunken); color: var(--ink-muted); cursor: default; }
 .warn { color: var(--status-caution); font-size: 13px; }
 

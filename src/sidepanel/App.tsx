@@ -1,19 +1,19 @@
 import logo from '../../assets/yorimichi-logo.svg';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Detail } from './components/Detail';
 import { Search } from './components/Search';
 import { Write } from './components/Write';
-import { formFromNote, hasContent, newForm, toDraft, type NoteForm } from './form';
+import { findWriteTarget, formFromNote, hasContent, newForm, toDraft, type NoteForm } from './form';
 import { ja } from './i18n/ja';
 import { toShop, type Filters, type Shop } from './shops';
-import { viewOf, type LoadedList, type PanelState } from './state';
+import { sameTarget, viewOf, type LoadedList, type PanelState } from './state';
 import { useFilters } from './storage';
 import { usePage } from './usePage';
 
 type Tab = keyof typeof ja.tabs;
 
 export function App({ tabId }: { tabId?: number }) {
-  const { state, collect, open, closeDetail } = usePage(tabId);
+  const { state, collect, open, write, closeDetail } = usePage(tabId);
   const [filters, setFilters] = useFilters();
   const [form, setForm] = useState<NoteForm>(() => newForm());
   const [replaced, setReplaced] = useState<NoteForm>();
@@ -29,10 +29,26 @@ export function App({ tabId }: { tabId?: number }) {
     setReplaced(hasContent(toDraft(form)) ? form : undefined);
     setForm(next);
   };
+  const writable = view === 'items' ? list : undefined;
+  const target = writable && findWriteTarget(form, page?.placeName, writable);
+
+  // 入力した（元に戻した）メモを、次に入力するときに比べるもとにする
+  const written = state.write;
+  useEffect(() => {
+    if (!written || !list || (written.status !== 'written' && written.status !== 'restored')) return;
+    const baseNote = list.items[written.target.index]?.note ?? '';
+    setForm((f) =>
+      sameTarget(findWriteTarget(f, page?.placeName, list), written.target) ? { ...f, shop: written.target, baseNote } : f,
+    );
+  }, [written]);
+
   const rewrite = (shop: Shop) => {
     // 開いているお店と同じなら、Googleマップの表記にそろえて「別のお店」と誤らないようにする
     const isOpen = state.selected?.status === 'opened';
-    loadForm(formFromNote(shop.note, (isOpen && page?.placeName) || shop.name));
+    loadForm({
+      ...formFromNote(shop.note, (isOpen && page?.placeName) || shop.name),
+      shop: { listId: list!.listId, index: shop.index, name: shop.name },
+    });
     setTab('write');
   };
 
@@ -58,6 +74,10 @@ export function App({ tabId }: { tabId?: number }) {
               setForm(next);
             }}
             openShop={page?.placeName}
+            target={target}
+            currentNote={target && writable?.items[target.index]?.note}
+            write={state.write}
+            onWrite={write}
             replaced={replaced}
             onLoad={loadForm}
             onUndo={() => {

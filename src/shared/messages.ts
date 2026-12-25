@@ -22,11 +22,37 @@ export interface ListItem {
 
 export type ListErrorReason = 'no-items' | 'no-scroller' | 'count-mismatch' | 'unknown';
 
+export type WriteFailure = 'no-shop' | 'no-field' | 'changed' | 'too-long' | 'unknown';
+
+/** previous は入力する前のメモ欄の内容。元に戻すためにだけ使う */
+export type WriteResult = { ok: true; previous: string } | { ok: false; reason: WriteFailure };
+
+export interface WriteRequest {
+  listId: string;
+  index: number;
+  name: string;
+  /** 読み込んだときのメモ。いまの内容と違えば書き込まない */
+  expected: string;
+  text: string;
+}
+
+/** メモを比べるための形。行ごとの前後の空白と、全体の前後の空行の違いは無視する */
+export function normalizeNote(text: string): string {
+  return text
+    .split(/\r\n|\r|\n/)
+    .map((l) => l.trim())
+    .join('\n')
+    .trim();
+}
+
 export type ContentMessage =
   | ({ type: 'page/status' } & PageStatus)
   | { type: 'list/progress'; loaded: number; total: number }
   | { type: 'list/items'; listId: string; items: ListItem[]; total: number; complete: boolean }
   | { type: 'list/error'; reason: ListErrorReason }
-  | { type: 'place/opened'; index: number; ok: boolean };
+  | { type: 'place/opened'; index: number; ok: boolean }
+  | ({ type: 'note/written'; index: number } & WriteResult);
 
-export type PanelMessage = { type: 'list/collect' } | { type: 'place/open'; index: number; name: string };
+export type PanelMessage = { type: 'list/collect' } 
+  | { type: 'place/open'; index: number; name: string }
+  | ({ type: 'note/write' } & WriteRequest);

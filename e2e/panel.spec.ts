@@ -321,3 +321,96 @@ test('既存のメモを書き直せて、前の入力にも戻せる', async ({
   await panel.getByRole('button', { name: '実績 6人（2026/11） を消す' }).click();
   await expect(preview).not.toContainText('実績');
 });
+
+const savedNote = (maps: Page, name: string) =>
+  maps.evaluate((n) => (window as any).current.shops.find((s: Shop) => s.name === n).note, name);
+const writeButton = (panel: Page) => panel.getByRole('button', { name: 'メモ欄に入力' });
+/** 一覧でお店を選び、「書く」に読み込む */
+async function startRewrite(panel: Page, name: string) {
+  await cards(panel).filter({ hasText: name }).click();
+  await expect(panel.getByText('Googleマップでお店を開いています')).toBeHidden();
+  await panel.getByRole('button', { name: /このメモを書き直す|このお店のメモを書く/ }).click();
+}
+
+for (const replaceOnOpen of [false, true]) {
+  test(`メモ欄に入力し、元に戻せる（一覧が${replaceOnOpen ? '消える' : '残る'}画面）`, async ({ context }) => {
+    const { maps, panel } = await open(context, listUrl('MINE'), { ...cafe(), editable: true, replaceOnOpen });
+    await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
+    const others = await maps.evaluate(() => (window as any).current.shops.map((s: Shop) => s.note));
+    const name = 'Rive Montagne';
+    const original = await savedNote(maps, name);
+
+    await startRewrite(panel, name);
+    await chip(panel, '○ あり').first().click(); // 屋根
+    const text = await panel.locator('.preview .raw').textContent();
+    expect(text).toContain('屋根○');
+    await writeButton(panel).click();
+    await expect(panel.getByText('メモ欄に入力しました')).toBeVisible({ timeout: 15_000 });
+    expect(await savedNote(maps, name)).toBe(text);
+    await expect(writeButton(panel)).toBeDisabled();
+    if (!replaceOnOpen) await panel.locator('.preview').screenshot({ path: 'test-results/written.png' });
+
+    // ほかのお店のメモは変わっていない
+    const after = await maps.evaluate(() => (window as any).current.shops.map((s: Shop) => s.note));
+    expect(after.filter((n: string, i: number) => n !== others[i])).toEqual([text]);
+
+    await panel.getByRole('button', { name: '元のメモに戻す' }).click();
+    await expect(panel.getByText('元のメモに戻しました')).toBeVisible({ timeout: 15_000 });
+    expect(await savedNote(maps, name)).toBe(original);
+  });
+}
+
+test('メモのないお店に書いて、空に戻せる', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops: filler(3), editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await startRewrite(panel, 'お店2');
+  await panel.getByLabel('その他（ひとこと）').fill('静か');
+  await writeButton(panel).click();
+  await expect(panel.getByText('メモ欄に入力しました')).toBeVisible();
+  expect(await savedNote(maps, 'お店2')).toContain('その他：静か');
+  await panel.getByRole('button', { name: '元のメモに戻す' }).click();
+  await expect(panel.getByText('元のメモに戻しました')).toBeVisible();
+  expect(await savedNote(maps, 'お店2')).toBe('');
+});
+
+test('読み込んだあとにメモが変わっていたら、上書きしない', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { ...cafe(), editable: true });
+  await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
+  await startRewrite(panel, 'チェレステカフェ');
+  const index = 31 - fixtureShops().length;
+  await maps.locator('textarea').nth(index).fill('ほかの人が書いたメモ');
+  await writeButton(panel).click();
+  await expect(panel.getByText('読み込んだメモと違います')).toBeVisible();
+  expect(await savedNote(maps, 'チェレステカフェ')).toBe('ほかの人が書いたメモ');
+});
+
+test('メモがあるお店に、新しく書き始めた内容では上書きさせない', async ({ context }) => {
+  const shops = [{ name: '峠の店', genre: 'カフェ', note: '大事なメモ' }, ...filler(2)];
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops, editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await maps.getByRole('button', { name: '峠の店' }).click();
+  await chip(panel, '書く').click();
+  await panel.getByLabel('その他（ひとこと）').fill('新しい');
+  await expect(panel.getByText('すでにメモがあります')).toBeVisible();
+  await expect(writeButton(panel)).toHaveCount(0);
+});
+
+test('閲覧のみのリストでは、何も変えずにコピーを案内する', async ({ context }) => {
+  const { panel } = await open(context, listUrl('VIEW'), { title: 'A', shops: filler(3) });
+  await expect(cards(panel)).toHaveCount(3);
+  await startRewrite(panel, 'お店1');
+  await panel.getByLabel('その他（ひとこと）').fill('静か');
+  await writeButton(panel).click();
+  await expect(panel.getByText('メモ欄が見つかりませんでした')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'メモをコピー' })).toBeEnabled();
+});
+
+test('入力が受け付けられなければ、確かめられなかったと伝える', async ({ context }) => {
+  const options = { title: 'A', shops: filler(3), editable: true, rejectInput: true };
+  const { panel } = await open(context, listUrl('MINE'), options);
+  await expect(cards(panel)).toHaveCount(3);
+  await startRewrite(panel, 'お店1');
+  await panel.getByLabel('その他（ひとこと）').fill('静か');
+  await writeButton(panel).click();
+  await expect(panel.getByText('入力できたか確かめられませんでした')).toBeVisible();
+});

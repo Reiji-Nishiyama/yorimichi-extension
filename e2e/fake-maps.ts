@@ -17,6 +17,8 @@ export interface FakeOptions {
   hideCount?: boolean;
   /** 自分のリストのように、メモが入力欄に入っている */
   editable?: boolean;
+  /** 入力を受け付けず、元の内容に戻すメモ欄 */
+  rejectInput?: boolean;
   /** お店を開くと、一覧が詳細と入れ替わって消える（既定では一覧が残る） */
   replaceOnOpen?: boolean;
 }
@@ -44,6 +46,11 @@ window.show = (o) => {
       for (const t of [s.rating, s.genre]) if (t) b.append(Object.assign(document.createElement('div'), { textContent: t }));
       if (o.editable) {
         const t = Object.assign(document.createElement('textarea'), { placeholder: 'メモを追加', value: s.note ?? '' });
+        // 本物と同じく、入力した時点で保存する
+        t.addEventListener('input', () => {
+          if (o.rejectInput) t.value = s.note ?? '';
+          else s.note = t.value;
+        });
         item.querySelector('.n').append(t);
       } else if (s.note) item.querySelector('.n').textContent = s.note; else item.querySelector('.n').remove();
       const id = o.shops.indexOf(s) + 1;

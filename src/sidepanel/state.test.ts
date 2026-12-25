@@ -54,3 +54,42 @@ describe('サイドパネルの状態', () => {
     expect(state.list).toBeUndefined();
   });
 });
+
+describe('メモ欄への入力', () => {
+  const target = { listId: 'A', index: 0, name: '店' };
+  const item = { index: 0, name: '店', subtitle: '', note: '前' };
+  const start: PanelAction[] = [
+    onList('A'),
+    { type: 'collect-requested', listId: 'A' },
+    { type: 'list/items', listId: 'A', items: [item], total: 1, complete: true },
+  ];
+  const write = (text: string, undoing = false): PanelAction => ({ type: 'write-requested', target, text, undoing });
+  const ok = (previous: string): PanelAction => ({ type: 'note/written', index: 0, ok: true, previous });
+
+  it('続けて入力しても、最初のメモに戻せる', () => {
+    const twice = run(...start, write('1回目'), ok('前'), write('2回目'), ok('1回目'));
+    expect(twice.list?.items[0]?.note).toBe('2回目');
+    expect(twice.write).toMatchObject({ status: 'written', undo: { text: '前', expected: '2回目' } });
+
+    const back = [write('前', true), ok('2回目')].reduce(reduce, twice);
+    expect(back.list?.items[0]?.note).toBe('前');
+    expect(back.write).toMatchObject({ status: 'restored', undo: undefined });
+  });
+
+  it('失敗したら一覧は変えず、前に入力した分は戻せるままにする', () => {
+    const state = run(...start, write('1回目'), ok('前'), write('2回目'), {
+      type: 'note/written',
+      index: 0,
+      ok: false,
+      reason: 'changed',
+    });
+    expect(state.list?.items[0]?.note).toBe('1回目');
+    expect(state.write).toMatchObject({ status: 'failed', reason: 'changed', undo: { text: '前' } });
+  });
+
+  it('リストを読み直しても戻せるが、別のリストに移ったら忘れる', () => {
+    const state = run(...start, write('1回目'), ok('前'));
+    expect(reduce(state, { type: 'collect-requested', listId: 'A' }).write?.undo?.text).toBe('前');
+    expect(reduce(state, { type: 'collect-requested', listId: 'B' }).write).toBeUndefined();
+  });
+});

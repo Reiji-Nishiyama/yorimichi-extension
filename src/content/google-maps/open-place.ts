@@ -17,7 +17,7 @@ let openedKey: string | undefined;
 
 /** 一覧の項目をクリックしてお店を開く。URLがお店に変わったことまで確かめる */
 export async function openPlace(index: number, name: string, signal: AbortSignal): Promise<boolean> {
-  const list = locateList() ?? (await goBackToList(signal));
+  const list = await showList(signal);
   if (!list) return false;
   const button = await findButton(list, index, name, signal);
   if (!button) return false;
@@ -39,6 +39,11 @@ export async function openPlace(index: number, name: string, signal: AbortSignal
   return false;
 }
 
+/** 一覧を見つける。画面になければ一覧に戻る */
+export async function showList(signal: AbortSignal): Promise<LocatedList | undefined> {
+  return locateList() ?? (await goBackToList(signal));
+}
+
 /** お店の詳細と入れ替わって一覧が消えているとき、直前にヨリミチが開いたお店からだけ戻る */
 async function goBackToList(signal: AbortSignal): Promise<LocatedList | undefined> {
   const listId = listIdFromUrl(location.href);
@@ -48,7 +53,7 @@ async function goBackToList(signal: AbortSignal): Promise<LocatedList | undefine
   return listIdFromUrl(location.href) === listId ? list : undefined;
 }
 
-async function findButton(
+export async function findButton(
   list: LocatedList,
   index: number,
   name: string,

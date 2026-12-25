@@ -1,3 +1,4 @@
+import type { WriteFailure } from '../../shared/messages';
 import type { Mark, Parking } from '../../shared/note/types';
 import type { Flag, MarkField } from '../shops';
 
@@ -84,7 +85,22 @@ export const ja = {
   copy: 'メモをコピー',
   copied: 'コピーしました',
   copyFailed: 'コピーできませんでした。プレビューの文面を選んでコピーしてください。',
-  howToPaste: 'コピーしたら、Googleマップでお店を開き、リストのメモ欄に貼り付けてください。',
+  writeNote: 'メモ欄に入力',
+  writeHint: (name: string) => `「${name}」のメモ欄に入力します。Googleマップにその場で保存され、リストを見られる人に表示されます。`,
+  writing: 'メモ欄に入力しています',
+  written: 'メモ欄に入力しました。Googleマップの表示も確かめてください。',
+  restored: '元のメモに戻しました。',
+  restore: '元のメモに戻す',
+  writeUnavailable: '「探す」でリストを読み込み、お店を選ぶと、メモ欄に直接入力できます。',
+  hasExisting: 'このお店には、すでにメモがあります。消してしまわないよう、「探す」でお店を選び、「このメモを書き直す」から直してください。',
+  writeFailed: {
+    'no-shop': 'Googleマップの一覧で、このお店を見つけられませんでした。メモは変えていません。Googleマップで一覧を表示してから、もう一度お試しください。',
+    'no-field': 'メモ欄が見つかりませんでした。メモは変えていません。編集できるリストか確かめるか、コピーして貼り付けてください。',
+    changed: 'メモ欄の内容が、読み込んだメモと違います。上書きを避けるため、メモは変えていません。「探す」でリストを読み直し、「このメモを書き直す」からやり直してください。',
+    'too-long': 'メモ欄に入る長さを超えています。メモは変えていません。短くしてからお試しください。',
+    unknown: '入力できたか確かめられませんでした。Googleマップでこのお店のメモ欄を確かめてください。',
+  } satisfies Record<WriteFailure, string>,
+  howToPaste: 'コピーした場合は、Googleマップでお店を開き、リストのメモ欄に貼り付けてください。',
   editorsOnly: 'メモ欄を編集できるのは、リストの作成者と共同編集者だけです。',
 
   // 詳細
