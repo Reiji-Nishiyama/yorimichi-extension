@@ -105,9 +105,26 @@ ul { list-style: none; }
   cursor: pointer;
 }
 
+.primary:disabled { background: var(--surface-sunken); color: var(--ink-muted); cursor: default; }
+.warn { color: var(--status-caution); font-size: 13px; }
+
+/* タブ */
+.tabs { display: flex; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.tabs button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tabs button[aria-current] { border-color: var(--route-orange); color: var(--ink); font-weight: 700; }
+
 /* 絞り込み */
 .filters { display: grid; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.filters input[type='search'] {
+input[type='search'], input[type='text'], input[type='number'], input[type='month'], textarea {
   width: 100%;
   min-height: 36px;
   padding: 4px 10px;
@@ -117,7 +134,7 @@ ul { list-style: none; }
   color: inherit;
   font: inherit;
 }
-.filters ::placeholder { color: var(--ink-muted); opacity: 1; }
+::placeholder { color: var(--ink-muted); opacity: 1; }
 .chip-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 700; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
@@ -204,3 +221,20 @@ ul { list-style: none; }
 .mark { display: inline-flex; align-items: center; gap: 4px; }
 details summary { min-height: 32px; line-height: 32px; cursor: pointer; }
 .raw { padding: 10px; border-radius: 8px; background: var(--surface); white-space: pre-wrap; }
+
+/* 書く */
+.write { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.write .notice { margin: 0; }
+.write .link { justify-self: start; }
+.shop { font-size: 15px; font-weight: 700; }
+fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+legend, .preview h2 { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 700; }
+fieldset .chip-label { font-weight: 400; }
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inline input[type='number'] { width: 64px; }
+.inline input[type='month'] { width: auto; }
+.field { display: grid; gap: 4px; font-size: 12px; }
+.field input, .field textarea { font-size: 14px; }
+.field input[type='month'] { justify-self: start; width: auto; }
+.preview { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.preview h2 { margin: 0; }

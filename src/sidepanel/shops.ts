@@ -1,4 +1,5 @@
 import type { ListItem } from '../shared/messages';
+import { formatRange } from '../shared/note/format';
 import { hasInfo, maxPeople, parseNote } from '../shared/note/parse';
 import type { Mark, Parking, Seats, Welcome, YorimichiNote } from '../shared/note/types';
 
@@ -62,6 +63,7 @@ export function markOf({ parking, seats, welcome }: YorimichiNote, field: MarkFi
 
 function hasFlag({ note }: Shop, flag: Flag): boolean {
   if (flag === 'rack') return note.parking.rack !== undefined && note.parking.rack !== 'none';
+  if (flag === 'pump') return note.welcome.pump === 'good' || note.welcome.tools === 'good';
   return markOf(note, flag) === 'good';
 }
 
@@ -93,13 +95,8 @@ export function isFiltering({ keyword, minPeople, flags }: Filters): boolean {
 /** 「5〜8人」。キャパがなければ実績の最大人数 */
 export function peopleText({ note, maxPeople: max }: Shop): string | undefined {
   const range = note.seats.groupSize;
-  if (range) return rangeText(range, '人');
+  if (range) return formatRange(range, '人');
   return max === undefined ? undefined : `${max}人`;
-}
-
-export function rangeText({ min, max }: { min: number; max: number | null }, unit: string): string {
-  if (max === null) return `${min}${unit}以上`;
-  return min <= 1 ? `〜${max}${unit}` : `${min}〜${max}${unit}`;
 }
 
 /** カードに出す主な項目。大事な順に最大6個 */
@@ -117,6 +114,6 @@ export function badgesOf(shop: Shop): Badge[] {
   mark('jersey', 'water');
   const { rack } = shop.note.parking;
   if (rack) badges.push({ kind: 'rack', rack });
-  mark('carryIn', 'shoes', 'pump', 'toilet', 'roof', 'terrace', 'reservation', 'takeout');
+  mark('carryIn', 'shoes', 'pump', 'tools', 'toilet', 'roof', 'terrace', 'reservation', 'takeout');
   return badges.slice(0, MAX_BADGES);
 }

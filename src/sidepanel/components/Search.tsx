@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { ja, markText } from '../i18n/ja';
 import {
@@ -13,6 +12,7 @@ import {
   type Flag,
   type Shop,
 } from '../shops';
+import { Chip, ChipGroup } from './Chips';
 import { Icon } from './Icon';
 
 interface Props {
@@ -92,23 +92,6 @@ function FilterForm({ filters, onFilters }: Pick<Props, 'filters' | 'onFilters'>
         {ja.showNoInfo}
       </label>
     </form>
-  );
-}
-
-function ChipGroup({ label, children }: { label: string; children: ComponentChildren }) {
-  return (
-    <div class="chip-group" role="group" aria-label={label}>
-      <span class="chip-label">{label}</span>
-      <div class="chips">{children}</div>
-    </div>
-  );
-}
-
-function Chip(props: { on: boolean; onClick: () => void; children: ComponentChildren }) {
-  return (
-    <button type="button" class="chip" aria-pressed={props.on} onClick={props.onClick}>
-      {props.children}
-    </button>
   );
 }
 

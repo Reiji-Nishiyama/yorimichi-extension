@@ -179,7 +179,7 @@ while (sc && !(sc.scrollHeight > sc.clientHeight + 50 &&
 
 | 種類 | 向き | 内容 |
 | --- | --- | --- |
-| `page/status` | content → panel | `{ kind: 'list' | 'place' | 'other', listId?, listName?, total? }` |
+| `page/status` | content → panel | `{ kind: 'list' | 'place' | 'other', listId?, listName?, total?, placeName? }` |
 | `list/collect` | panel → content | 全件の読み込みを開始 |
 | `list/progress` | content → panel | `{ loaded, total }` |
 | `list/items` | content → panel | `{ listId, items: { index, name, subtitle, note }[] , complete: boolean }` |

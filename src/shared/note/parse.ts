@@ -125,9 +125,6 @@ function parseSection(note: YorimichiNote, key: SectionKey, value: string): void
     const current = found && target[found.field];
     if (found && current === undefined) {
       target[found.field] = found.value;
-    } else if (found?.field === 'pump') {
-      // 空気入れと工具は、どちらかが○なら○
-      if (found.value === 'good') target.pump = 'good';
     } else if (!found || JSON.stringify(current) !== JSON.stringify(found.value)) {
       note.unparsed.push({ label, token });
     }
@@ -188,7 +185,7 @@ function parseStrava(note: YorimichiNote, value: string): void {
 }
 
 /** リンクとして開くので、文字を含むかではなくホスト名で確かめる */
-function isStravaUrl(text: string): boolean {
+export function isStravaUrl(text: string): boolean {
   if (!URL.canParse(text)) return false;
   const { protocol, hostname } = new URL(text);
   return /^https?:$/.test(protocol) && /(^|\.)strava\.com$/.test(hostname);

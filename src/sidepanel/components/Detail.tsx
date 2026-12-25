@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { ja, markText } from '../i18n/ja';
-import { markOf, rangeText, type MarkField, type Shop } from '../shops';
+import { formatRange } from '../../shared/note/format';
+import { markOf, type MarkField, type Shop } from '../shops';
 import type { PanelState } from '../state';
 import { Icon } from './Icon';
 
@@ -28,7 +29,7 @@ export function Detail({ shop, status, onBack, onOpen }: Props) {
           <button class="primary" onClick={onOpen}>{ja.openAgain}</button>
         </div>
       )}
-      {shop.hasInfo ? <Info shop={shop} /> : <p>{note.raw ? ja.noInfoWithMemo : ja.noInfo}</p>}
+      {shop.hasInfo ? <Info shop={shop} /> : <p>{note.raw ? ja.noInfoWithMemo : ja.noInfoInvite}</p>}
       {note.raw && (
         // 情報なしのメモは、原文だけが手がかりなので開いておく
         <details open={!shop.hasInfo}>
@@ -58,15 +59,15 @@ function Info({ shop: { note } }: { shop: Shop }) {
     <>
       <Section title={ja.parking}>
         <Row label={ja.rackLabel}>{rack && ja.rack[rack]}</Row>
-        <Row label={ja.capacityOfRack}>{capacity && rangeText(capacity, '台')}</Row>
+        <Row label={ja.capacityOfRack}>{capacity && formatRange(capacity, '台')}</Row>
         {marks('groundLock', 'visibleFromSeat', 'carryIn', 'roof')}
       </Section>
       <Section title={ja.capacity}>
-        <Row label={ja.groupSize}>{groupSize && rangeText(groupSize, '人')}</Row>
+        <Row label={ja.groupSize}>{groupSize && formatRange(groupSize, '人')}</Row>
         <Row label={ja.records}>{note.records.map((r) => ja.record(r.people, r.yearMonth)).join('、')}</Row>
         {marks('terrace', 'reservation')}
       </Section>
-      <Section title={ja.welcome}>{marks('jersey', 'shoes', 'water', 'pump', 'toilet', 'takeout')}</Section>
+      <Section title={ja.welcome}>{marks('jersey', 'shoes', 'water', 'pump', 'tools', 'toilet', 'takeout')}</Section>
       {note.notes.length > 0 && (
         <section>
           <h2>{ja.other}</h2>

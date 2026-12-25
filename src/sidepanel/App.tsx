@@ -2,16 +2,23 @@ import logo from '../../assets/yorimichi-logo.svg';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Detail } from './components/Detail';
 import { Search } from './components/Search';
+import { Write } from './components/Write';
+import { newForm, type NoteForm } from './form';
 import { ja } from './i18n/ja';
 import { NO_FILTERS, toShop, type Filters, type Shop } from './shops';
 import { viewOf, type LoadedList, type PanelState } from './state';
 import { usePage } from './usePage';
 
+type Tab = keyof typeof ja.tabs;
+
 export function App({ tabId }: { tabId?: number }) {
   const { state, collect, open, closeDetail } = usePage(tabId);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [form, setForm] = useState<NoteForm>(() => newForm());
+  const [tab, setTab] = useState<Tab>('search');
   const { page, progress, list } = state;
   const view = viewOf(state);
+  useLayoutEffect(() => window.scrollTo(0, 0), [tab]);
   const total = page?.total ?? list?.total;
   const listId = page?.listId;
   const reload = () => listId && collect(listId);
@@ -22,38 +29,51 @@ export function App({ tabId }: { tabId?: number }) {
         <img src={logo} alt="ヨリミチ" height={32} />
         {listId && total !== undefined && <span class="list-name">{ja.header(page?.listName, total)}</span>}
       </header>
+      <nav class="tabs">
+        {(['search', 'write'] as const).map((t) => (
+          <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+            {ja.tabs[t]}
+          </button>
+        ))}
+      </nav>
       <main class="main">
-        {view === 'disconnected' && <Guide text={ja.disconnected} hint={ja.disconnectedHint} />}
-        {view === 'not-list' && <Guide text={ja.notList} hint={ja.notListHint} />}
-        {view === 'other-list' && (
-          <div class="guide">
-            <p>{ja.otherList}</p>
-            <button class="primary" onClick={reload}>{ja.readThisList}</button>
-          </div>
-        )}
-        {view === 'loading' && (
-          <div class="guide" role="status">
-            <p>{progress ? ja.loading(progress.loaded, progress.total) : ja.waiting}</p>
-            <progress value={progress?.loaded} max={progress ? Math.max(progress.total, 1) : undefined} />
-          </div>
-        )}
-        {view === 'error' && (
-          <div class="guide" role="alert">
-            <p>{ja.error}</p>
-            <button class="primary" onClick={reload}>{ja.retry}</button>
-          </div>
-        )}
-        {view === 'items' && list && (
-          <Loaded
-            list={list}
-            selected={state.selected}
-            filters={filters}
-            onFilters={setFilters}
-            onOpen={(shop) => open(shop.index, shop.name)}
-            onBack={closeDetail}
-            onRetry={reload}
-            canReload={page?.kind === 'list'}
-          />
+        {tab === 'write' ? (
+          <Write form={form} onForm={setForm} openShop={page?.placeName} />
+        ) : (
+          <>
+            {view === 'disconnected' && <Guide text={ja.disconnected} hint={ja.disconnectedHint} />}
+            {view === 'not-list' && <Guide text={ja.notList} hint={ja.notListHint} />}
+            {view === 'other-list' && (
+              <div class="guide">
+                <p>{ja.otherList}</p>
+                <button class="primary" onClick={reload}>{ja.readThisList}</button>
+              </div>
+            )}
+            {view === 'loading' && (
+              <div class="guide" role="status">
+                <p>{progress ? ja.loading(progress.loaded, progress.total) : ja.waiting}</p>
+                <progress value={progress?.loaded} max={progress ? Math.max(progress.total, 1) : undefined} />
+              </div>
+            )}
+            {view === 'error' && (
+              <div class="guide" role="alert">
+                <p>{ja.error}</p>
+                <button class="primary" onClick={reload}>{ja.retry}</button>
+              </div>
+            )}
+            {view === 'items' && list && (
+              <Loaded
+                list={list}
+                selected={state.selected}
+                filters={filters}
+                onFilters={setFilters}
+                onOpen={(shop) => open(shop.index, shop.name)}
+                onBack={closeDetail}
+                onRetry={reload}
+                canReload={page?.kind === 'list'}
+              />
+            )}
+          </>
         )}
       </main>
     </>

@@ -66,7 +66,7 @@ const welcome: Section<Welcome> = {
     { field: 'shoes', word: 'シューズ', allowed: ['good', 'caution'] },
     { field: 'water', word: '給水', allowed: YES_NO },
     { field: 'pump', word: '空気入れ', allowed: YES_NO },
-    { field: 'pump', word: '工具', allowed: YES_NO },
+    { field: 'tools', word: '工具', allowed: YES_NO },
     { field: 'toilet', word: 'トイレ', allowed: YES_NO },
     { field: 'takeout', word: 'テイクアウト', allowed: YES_NO },
   ],

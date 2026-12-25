@@ -203,3 +203,71 @@ test('入力欄に入っているメモを読み、書き足したら読み直�
   await panel.getByRole('button', { name: 'リストを読み直す' }).click();
   await expect(panel.locator('.badges')).toHaveCount(7, { timeout: 20_000 });
 });
+
+test('書いたメモをコピーしてメモ欄に貼り、読み直すと絞り込める', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: '寄り道', shops: filler(3), editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await cards(panel).nth(1).click();
+  await expect(maps).toHaveURL(/\/place\//);
+
+  await chip(panel, '書く').click();
+  await expect(panel.locator('.shop')).toHaveText('お店：お店2');
+  const copy = panel.getByRole('button', { name: 'メモをコピー' });
+  await expect(copy).toBeDisabled();
+
+  const choose = (group: string, name: string) =>
+    panel.getByRole('group', { name: group, exact: true }).getByRole('button', { name, exact: true }).click();
+  await choose('ラック', 'サドル掛け');
+  await choose('地球ロック', '○ できる');
+  await choose('屋根', '○ あり');
+  await choose('屋根', 'わからない');
+  await choose('まとまって座れる', '5〜8人');
+  await choose('工具', '○ あり');
+  await panel.getByLabel('入れた人数').fill('9');
+  await panel.getByLabel('入れた年月').fill('2026-11');
+  await panel.getByLabel('確認した年月').fill('2026-12');
+  await panel.getByLabel('StravaのURL').fill('https://example.com/');
+  await expect(panel.getByText('strava.com のURLではないもの')).toBeVisible();
+  await panel.getByLabel('その他（ひとこと）').fill('峠の\n茶屋');
+
+  const expected =
+    '［ヨリミチ］\n駐輪：サドル掛け／地球ロック○\nキャパ：5〜8人\n止まり木度：工具○\n実績：9人 2026/11\n確認：2026/12\nその他：峠の 茶屋';
+  expect(await panel.locator('.preview .raw').textContent()).toBe(expected);
+  await panel.setViewportSize({ width: 320, height: 800 });
+  expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await panel.setViewportSize({ width: 360, height: 800 });
+  await copy.click();
+  await expect(panel.getByText('コピーしました')).toBeVisible();
+  await panel.evaluate(() => scrollTo(0, 0));
+  await panel.screenshot({ path: 'test-results/write.png', fullPage: true });
+
+  // Googleマップのメモ欄に、実際のクリップボードから貼る
+  await maps.bringToFront();
+  const memo = maps.locator('textarea').nth(1);
+  await memo.click();
+  await maps.keyboard.press('Control+V');
+  expect(await memo.inputValue()).toBe(expected);
+  await maps.evaluate((url) => history.pushState({}, '', url), listUrl('MINE'));
+
+  await panel.bringToFront();
+  await chip(panel, '探す').click();
+  await panel.getByRole('button', { name: '一覧へ' }).click();
+  await panel.getByRole('button', { name: 'リストを読み直す' }).click();
+  await chip(panel, '8人以上').click();
+  await chip(panel, '空気入れ・工具').click();
+  await expect(panel.locator('.card-name')).toHaveText(['お店2']);
+});
+
+test('入力中に別のお店を開いたら知らせる', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('A'), { title: 'A', shops: filler(3) });
+  await expect(cards(panel)).toHaveCount(3);
+  await maps.getByRole('button', { name: 'お店1' }).click();
+  await chip(panel, '書く').click();
+  await expect(panel.locator('.shop')).toHaveText('お店：お店1');
+  await panel.getByLabel('その他（ひとこと）').fill('メモ');
+  await maps.getByRole('button', { name: 'お店2' }).click();
+  await expect(panel.getByRole('alert')).toContainText('「お店1」のものです。いまは「お店2」');
+  await panel.getByRole('alert').getByRole('button', { name: '入力をクリア' }).click();
+  await expect(panel.locator('.shop')).toHaveText('お店：お店2');
+  await expect(panel.getByLabel('その他（ひとこと）')).toHaveValue('');
+});

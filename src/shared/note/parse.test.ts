@@ -205,9 +205,9 @@ describe('解釈に迷う書き方', () => {
     });
   });
 
-  it.each(['空気入れ×／工具○', '空気入れ○／工具×'])('%s は○', (text) =>
-    expectNote(line(`止まり木度：${text}`), { welcome: { pump: 'good' } }),
-  );
+  it('空気入れと工具は別々に読む', () => {
+    expectNote(line('止まり木度：空気入れ×／工具○'), { welcome: { pump: 'bad', tools: 'good' } });
+  });
 });
 
 describe('実績・確認・Strava・見出しなし', () => {

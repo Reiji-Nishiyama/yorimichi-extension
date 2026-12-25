@@ -70,7 +70,7 @@ export function readStatus(): PageStatus {
   const url = location.href;
   const kind = kindFromUrl(url);
   const listId = listIdFromUrl(url);
-  if (kind !== 'list') return { kind, listId };
+  if (kind !== 'list') return { kind, listId, placeName: placeFromUrl(url)?.name || undefined };
   const header = findHeader();
   return { kind, listId, listName: header?.name, total: header?.total };
 }

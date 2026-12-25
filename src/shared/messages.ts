@@ -7,6 +7,8 @@ export interface PageStatus {
   listId?: string;
   listName?: string;
   total?: number;
+  /** 開いているお店の名前。表示にだけ使う */
+  placeName?: string;
 }
 
 export interface ListItem {

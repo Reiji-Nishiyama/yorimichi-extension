@@ -31,8 +31,9 @@ export interface Welcome {
   jersey?: Mark;
   shoes?: Mark;
   water?: Mark;
-  /** 空気入れ・工具 */
+  /** 空気入れ */
   pump?: Mark;
+  tools?: Mark;
   toilet?: Mark;
   takeout?: Mark;
 }
