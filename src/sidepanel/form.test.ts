@@ -76,8 +76,8 @@ Strava：https://www.strava.com/routes/1 https://example.com/
     expect(loaded.previousChecked).toBeUndefined();
   });
 
-  it('旧い見出し「止まり木度」は「ホスピタリティ」に書き直す', () => {
-    expect(rewrite('［ヨリミチ］\n止まり木度：給水○')).toBe('［ヨリミチ］\nホスピタリティ：給水○\n確認：2026/12');
+  it('旧い見出しと語は、新しい言葉に書き直す', () => {
+    expect(rewrite('［ヨリミチ］\n止まり木度：ジャージ歓迎／給水○')).toBe('［ヨリミチ］\nホスピタリティ：サイクルウェア○／給水○\n確認：2026/12');
   });
 
   it('目印のないメモは、その他に入れる', () => {

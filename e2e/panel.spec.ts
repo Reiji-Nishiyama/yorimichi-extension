@@ -139,7 +139,7 @@ test('条件とキーワードで絞り込む', async ({ context }) => {
   const { panel } = await open(context, listUrl('CAFE'), cafe());
   await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
 
-  for (const name of ['6人以上', '地球ロック', 'ジャージ歓迎']) await chip(panel, name).click();
+  for (const name of ['6人以上', '地球ロック', 'サイクルウェア歓迎']) await chip(panel, name).click();
   await expect(panel.getByText('6件が条件に合います')).toBeVisible();
   await expect(cards(panel)).toHaveCount(6);
   await expect(cards(panel).first().locator('.badge.caution')).toHaveText('一部の席から');

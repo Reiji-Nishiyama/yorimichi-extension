@@ -21,6 +21,7 @@ function normalize(text: string): string {
     .normalize('NFKC')
     .replace(/\s/g, '')
     .toLowerCase()
+    .replace('ウエア', 'ウェア')
     .replace(/[~∼−–—-]/g, '〜')
     .replace(/[〇◯o]$/, '○')
     .replace(/[✕✖x]$/, '×');
