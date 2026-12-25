@@ -1,10 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { parseNote } from '../../shared/note/parse';
 import { formatNote, formatRange, MAX_LENGTH } from '../../shared/note/format';
 import type { Mark, Rack, Range } from '../../shared/note/types';
 import { MARK_SYMBOL, SECTIONS, type SectionKey } from '../../shared/note/vocabulary';
 import {
   CAPACITY_CHOICES,
+  formFromNote,
   GROUP_SIZE_CHOICES,
   hasContent,
   hasInvalidStrava,
@@ -15,6 +17,7 @@ import {
 import { ja, markText } from '../i18n/ja';
 import type { MarkField } from '../shops';
 import { Chip, ChipGroup } from './Chips';
+import { Icon } from './Icon';
 
 const COPIED_MS = 3000;
 const RACKS: Rack[] = ['saddle', 'front-wheel', 'other', 'none'];
@@ -24,9 +27,13 @@ interface Props {
   onForm: (form: NoteForm) => void;
   /** いまGoogleマップで開いているお店 */
   openShop?: string;
+  /** 既存のメモを読み込む前の入力。元に戻せるように取っておく */
+  replaced?: NoteForm;
+  onLoad: (form: NoteForm) => void;
+  onUndo: () => void;
 }
 
-export function Write({ form, onForm, openShop }: Props) {
+export function Write({ form, onForm, openShop, replaced, onLoad, onUndo }: Props) {
   const set = (change: Partial<NoteForm>) => onForm({ ...form, shopName: form.shopName ?? openShop, ...change });
   const setIn = (section: SectionKey, field: string, value: unknown) =>
     set({ [section]: { ...form[section], [field]: value } });
@@ -62,6 +69,13 @@ export function Write({ form, onForm, openShop }: Props) {
           </button>
         </div>
       )}
+      {replaced && (
+        <div class="notice" role="status">
+          <p>{ja.replaced}</p>
+          <button type="button" class="link" onClick={onUndo}>{ja.undo}</button>
+        </div>
+      )}
+      <LoadNote onLoad={(raw) => onLoad(formFromNote(parseNote(raw), shopName))} />
 
       <Fieldset title={ja.parking}>
         <Choice<Rack>
@@ -74,6 +88,7 @@ export function Write({ form, onForm, openShop }: Props) {
           label={ja.capacityOfRack}
           options={CAPACITY_CHOICES.map((range) => [range, formatRange(range, '台')])}
           value={form.parking.capacity}
+          format={(range) => formatRange(range, '台')}
           onChange={(value) => setIn('parking', 'capacity', value)}
         />
         {marks('parking')}
@@ -83,12 +98,33 @@ export function Write({ form, onForm, openShop }: Props) {
           label={ja.groupSize}
           options={GROUP_SIZE_CHOICES.map((range) => [range, formatRange(range, '人')])}
           value={form.seats.groupSize}
+          format={(range) => formatRange(range, '人')}
           onChange={(value) => setIn('seats', 'groupSize', value)}
         />
         {marks('seats')}
       </Fieldset>
       <Fieldset title={ja.welcome}>{marks('welcome')}</Fieldset>
       <Fieldset title={ja.recordsAndMore}>
+        {form.records.length > 0 && (
+          <ul class="chips">
+            {form.records.map((r, i) => {
+              const text = ja.record(r.people, r.yearMonth);
+              return (
+                <li key={i}>
+                  <button
+                    type="button"
+                    class="chip"
+                    aria-label={ja.removeRecord(text)}
+                    onClick={() => set({ records: form.records.filter((_, j) => j !== i) })}
+                  >
+                    {text}
+                    <Icon name="bad" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <div class="inline">
           <input
             type="number"
@@ -109,6 +145,7 @@ export function Write({ form, onForm, openShop }: Props) {
         <label class="field">
           {ja.checkedMonth}
           <input type="month" value={form.checked} onInput={(e) => set({ checked: e.currentTarget.value })} />
+          {form.previousChecked && <span class="muted">{ja.previousChecked(form.previousChecked)}</span>}
         </label>
         <label class="field">
           {ja.stravaUrl}
@@ -125,11 +162,38 @@ export function Write({ form, onForm, openShop }: Props) {
           {ja.otherText}
           <textarea rows={2} value={form.other} onInput={(e) => set({ other: e.currentTarget.value })} />
         </label>
+        {form.extra !== '' && (
+          <label class="field">
+            {ja.extra}
+            <textarea rows={3} value={form.extra} onInput={(e) => set({ extra: e.currentTarget.value })} />
+          </label>
+        )}
       </Fieldset>
 
       <Preview text={ready ? formatNote(draft) : undefined} />
       <button type="button" class="link" onClick={() => onForm(newForm())}>{ja.clearForm}</button>
     </form>
+  );
+}
+
+/** 貼り付けたメモをフォームに読み込む */
+function LoadNote({ onLoad }: { onLoad: (raw: string) => void }) {
+  const [raw, setRaw] = useState('');
+  const [open, setOpen] = useState(false);
+  const load = () => {
+    onLoad(raw.trim());
+    setRaw('');
+    setOpen(false);
+  };
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{ja.loadNote}</summary>
+      <label class="field">
+        {ja.loadNoteHint}
+        <textarea rows={4} value={raw} onInput={(e) => setRaw(e.currentTarget.value)} />
+      </label>
+      <button type="button" class="primary" disabled={!raw.trim()} onClick={load}>{ja.loadIntoForm}</button>
+    </details>
   );
 }
 
@@ -180,14 +244,22 @@ interface ChoiceProps<T> {
   options: [value: T, text: string][];
   value: T | undefined;
   onChange: (value: T | undefined) => void;
+  /** 選択肢にない値の表し方 */
+  format?: (value: T) => string;
 }
 
 /** 1つだけ選ぶチップ。最後の「？」が「わからない」で、初期値 */
-function Choice<T>({ label, options, value, onChange }: ChoiceProps<T>) {
+function Choice<T>({ label, options, value, onChange, format }: ChoiceProps<T>) {
+  const same = (a: T, b: T | undefined) => JSON.stringify(a) === JSON.stringify(b);
+  // 読み込んだメモに選択肢にない値（4〜6人 など）があれば、選択肢に足して保つ
+  const [initial, setInitial] = useState(value);
+  if (value !== undefined && !same(value, initial) && !options.some(([o]) => same(o, value))) setInitial(value);
+  const custom = initial !== undefined && format && !options.some(([o]) => same(o, initial)) ? initial : undefined;
+  const all = custom === undefined ? options : [...options, [custom, format!(custom)] as [T, string]];
   return (
     <ChipGroup label={label}>
-      {options.map(([option, text]) => (
-        <Chip key={text} on={value === option} onClick={() => onChange(option)}>
+      {all.map(([option, text]) => (
+        <Chip key={text} on={same(option, value)} onClick={() => onChange(option)}>
           {text}
         </Chip>
       ))}

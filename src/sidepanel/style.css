@@ -154,7 +154,19 @@ input[type='search'], input[type='text'], input[type='number'], input[type='mont
 
 .reload { display: flex; margin: -8px 0 0 auto; font-size: 13px; }
 
+.filters-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+
 /* 結果 */
+select {
+  min-height: 32px;
+  padding: 2px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
 .result-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 8px 0; }
 .cards { display: grid; gap: 8px; }
 .no-info { margin-top: 20px; }
@@ -222,7 +234,11 @@ input[type='search'], input[type='text'], input[type='number'], input[type='mont
 details summary { min-height: 32px; line-height: 32px; cursor: pointer; }
 .raw { padding: 10px; border-radius: 8px; background: var(--surface); white-space: pre-wrap; }
 
+.rewrite { justify-self: start; }
+
 /* 書く */
+.write .chip .icon { margin-left: 4px; vertical-align: -2px; }
+.write details .field { margin-bottom: 8px; }
 .write { display: grid; gap: 16px; overflow-wrap: anywhere; }
 .write .notice { margin: 0; }
 .write .link { justify-self: start; }

@@ -271,3 +271,53 @@ test('入力中に別のお店を開いたら知らせる', async ({ context }) 
   await expect(panel.locator('.shop')).toHaveText('お店：お店2');
   await expect(panel.getByLabel('その他（ひとこと）')).toHaveValue('');
 });
+
+test('条件と並べ替えを覚え、Googleの内容は保存しない', async ({ context }) => {
+  const { panel, worker } = await open(context, listUrl('CAFE'), cafe());
+  await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
+  await chip(panel, '6人以上').click();
+  await chip(panel, '地球ロック').click();
+  await panel.getByLabel('並べ替え').selectOption('人数の多い順');
+  await panel.reload();
+  await expect(chip(panel, '地球ロック')).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+  await expect(panel.getByLabel('並べ替え')).toHaveValue('people');
+  await expect(cards(panel)).toHaveCount(6);
+
+  const stored = await worker.evaluate(() => (globalThis as any).chrome.storage.local.get());
+  expect(stored).toEqual({
+    filters: { keyword: '', minPeople: 6, flags: ['groundLock'] },
+    settings: { showNoInfo: false, sort: 'people' },
+  });
+});
+
+test('既存のメモを書き直せて、前の入力にも戻せる', async ({ context }) => {
+  const note = '［ヨリミチ］\n駐輪：地球ロック○\nキャパ：4〜6人\n実績：6人 2026/11\n確認：2026/10\nホスピタリティ：良い';
+  const shops = [{ name: '峠の店', genre: 'カフェ', note }, ...filler(2)];
+  const { panel } = await open(context, listUrl('A'), { title: 'A', shops });
+  await expect(cards(panel)).toHaveCount(3);
+
+  await chip(panel, '書く').click();
+  await panel.getByLabel('その他（ひとこと）').fill('書きかけ');
+  await chip(panel, '探す').click();
+  await cards(panel).first().click();
+  await panel.getByRole('button', { name: 'このメモを書き直す' }).click();
+
+  const preview = panel.locator('.preview .raw');
+  await expect(panel.locator('.shop')).toHaveText('お店：峠の店');
+  await expect(preview).toContainText('キャパ：4〜6人');
+  await expect(preview).toContainText('ホスピタリティ：良い');
+  await expect(panel.getByText('元のメモの確認は 2026/10 です。')).toBeVisible();
+  await expect(chip(panel, '4〜6人')).toHaveAttribute('aria-pressed', 'true');
+  await panel.screenshot({ path: 'test-results/rewrite.png', fullPage: true });
+
+  await panel.getByRole('button', { name: '前の入力に戻す' }).click();
+  await expect(preview).toContainText('その他：書きかけ');
+  await expect(preview).not.toContainText('ホスピタリティ');
+
+  await panel.getByText('既存のメモを読み込む').click();
+  await panel.getByLabel('Googleマップのメモを貼り付けてください。').fill(note);
+  await panel.getByRole('button', { name: 'フォームに読み込む' }).click();
+  await expect(preview).toContainText('実績：6人 2026/11');
+  await panel.getByRole('button', { name: '実績 6人（2026/11） を消す' }).click();
+  await expect(preview).not.toContainText('実績');
+});

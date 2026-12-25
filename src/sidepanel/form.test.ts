@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatNote } from '../shared/note/format';
-import { hasContent, hasInvalidStrava, newForm, toDraft, type NoteForm } from './form';
+import { parseNote } from '../shared/note/parse';
+import { formFromNote, hasContent, hasInvalidStrava, newForm, toDraft, type NoteForm } from './form';
 
 const form = (change: Partial<NoteForm> = {}): NoteForm => ({ ...newForm(new Date(2026, 8, 5)), ...change });
 const text = (change: Partial<NoteForm>) => formatNote(toDraft(form(change)));
@@ -31,5 +32,51 @@ describe('書くフォーム', () => {
     expect(toDraft(form({ strava })).strava).toEqual(['https://www.strava.com/routes/1']);
     expect(hasInvalidStrava(form({ strava }))).toBe(true);
     expect(hasInvalidStrava(form())).toBe(false);
+  });
+});
+
+describe('既存のメモの読み込み', () => {
+  const now = new Date(2026, 11, 25);
+  const rewrite = (raw: string) => formatNote(toDraft(formFromNote(parseNote(raw), '店', now)));
+
+  it('そのまま書き出しても、確認の年月のほかは何も失わない', () => {
+    const raw = `［ヨリミチ］地球ロックは柵へ
+自転車: サドルかけ/地球ロック〇/ふかふか/地球ロック×
+キャパ：4〜6人／テラス○
+止まり木度：段差注意／工具○
+実績：6人 2026/11／12人
+確認：2026/11
+Strava：https://www.strava.com/routes/1 https://example.com/
+ひとこと：聖地／推し
+その他：静か
+ホスピタリティ：過ごしやすい`;
+    const before = parseNote(raw);
+    const after = parseNote(rewrite(raw));
+    expect(after.unparsed).toEqual(before.unparsed);
+    expect(after).toMatchObject({
+      parking: before.parking,
+      seats: before.seats,
+      welcome: before.welcome,
+      records: before.records,
+      strava: before.strava,
+      checked: '2026-12',
+    });
+    expect(after.notes).toEqual([
+      { label: 'その他', text: '聖地／推し 静か' },
+      { text: '地球ロックは柵へ' },
+      { label: 'ホスピタリティ', text: '過ごしやすい' },
+    ]);
+    // 2回書き直しても変わらない
+    expect(rewrite(rewrite(raw))).toBe(rewrite(raw));
+  });
+
+  it('新しい実績は、前の実績に書き足す', () => {
+    const loaded = formFromNote(parseNote('［ヨリミチ］\n実績：6人 2026/11'), '店', now);
+    expect(formatNote(toDraft({ ...loaded, recordPeople: '8' }))).toContain('実績：8人 2026/12／6人 2026/11');
+    expect(loaded.previousChecked).toBeUndefined();
+  });
+
+  it('目印のないメモは、その他に入れる', () => {
+    expect(rewrite('おいしい\nパン屋')).toBe('［ヨリミチ］\n確認：2026/12\nその他：おいしい パン屋');
   });
 });

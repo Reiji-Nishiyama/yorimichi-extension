@@ -10,9 +10,11 @@ interface Props {
   status: NonNullable<PanelState['selected']>['status'];
   onBack: () => void;
   onOpen: () => void;
+  /** このお店のメモを「書く」に読み込む */
+  onRewrite: () => void;
 }
 
-export function Detail({ shop, status, onBack, onOpen }: Props) {
+export function Detail({ shop, status, onBack, onOpen, onRewrite }: Props) {
   const { note } = shop;
   return (
     <article class="detail">
@@ -30,6 +32,7 @@ export function Detail({ shop, status, onBack, onOpen }: Props) {
         </div>
       )}
       {shop.hasInfo ? <Info shop={shop} /> : <p>{note.raw ? ja.noInfoWithMemo : ja.noInfoInvite}</p>}
+      <button class="primary rewrite" onClick={onRewrite}>{note.raw ? ja.rewrite : ja.writeNew}</button>
       {note.raw && (
         // 情報なしのメモは、原文だけが手がかりなので開いておく
         <details open={!shop.hasInfo}>

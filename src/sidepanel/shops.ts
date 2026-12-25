@@ -25,15 +25,19 @@ export type Flag = (typeof FLAGS)[keyof typeof FLAGS][number];
 
 export const PEOPLE_CHOICES = [4, 6, 8] as const;
 
+export const SORTS = ['list', 'people', 'checked'] as const;
+export type Sort = (typeof SORTS)[number];
+
 export interface Filters {
   keyword: string;
   minPeople?: number;
   flags: Flag[];
   /** 条件で絞ったときも、情報なしのお店を末尾に出す */
   showNoInfo: boolean;
+  sort: Sort;
 }
 
-export const NO_FILTERS: Filters = { keyword: '', flags: [], showNoInfo: false };
+export const NO_FILTERS: Filters = { keyword: '', flags: [], showNoInfo: false, sort: 'list' };
 
 export type Badge =
   | { kind: 'mark'; field: MarkField; mark: Mark }
@@ -75,17 +79,31 @@ export function filterShops(shops: Shop[], filters: Filters): { matched: Shop[];
   const words = toSearchText(filters.keyword).split(/\s+/).filter(Boolean);
   const found = shops.filter((s) => words.every((w) => s.searchText.includes(w)));
   const { minPeople, flags } = filters;
-  if (minPeople === undefined && flags.length === 0) return { matched: found, noInfo: [] };
+  if (minPeople === undefined && flags.length === 0) {
+    return { matched: sortShops(found, filters.sort), noInfo: [] };
+  }
 
   return {
-    matched: found.filter(
-      (s) =>
-        s.hasInfo &&
-        (minPeople === undefined || (s.maxPeople ?? 0) >= minPeople) &&
-        flags.every((f) => hasFlag(s, f)),
+    matched: sortShops(
+      found.filter(
+        (s) =>
+          s.hasInfo &&
+          (minPeople === undefined || (s.maxPeople ?? 0) >= minPeople) &&
+          flags.every((f) => hasFlag(s, f)),
+      ),
+      filters.sort,
     ),
     noInfo: filters.showNoInfo ? found.filter((s) => !s.hasInfo) : [],
   };
+}
+
+/** わからないお店は最後に、同じ値ならリストの順のままにする */
+function sortShops(shops: Shop[], sort: Sort): Shop[] {
+  if (sort === 'people') return shops.toSorted((a, b) => (b.maxPeople ?? 0) - (a.maxPeople ?? 0));
+  if (sort === 'checked') {
+    return shops.toSorted((a, b) => (b.note.checked ?? '').localeCompare(a.note.checked ?? ''));
+  }
+  return shops;
 }
 
 export function isFiltering({ keyword, minPeople, flags }: Filters): boolean {

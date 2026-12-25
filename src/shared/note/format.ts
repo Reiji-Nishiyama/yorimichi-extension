@@ -11,6 +11,8 @@ export interface NoteDraft {
   checked?: string;
   strava: string[];
   other: string;
+  /** 既存のメモから引き継ぐ、項目にできない行。最後にそのまま出す */
+  extra?: string[];
 }
 
 /** スマホで読みやすい長さの目安 */
@@ -24,7 +26,7 @@ export function formatRange({ min, max }: Range, unit: string): string {
 
 /** 中身 → メモの文面（docs/03-note-format.md 4章）。正式な語だけを決まった順で出す */
 export function formatNote(draft: NoteDraft): string {
-  const { parking, seats, welcome, records, checked, strava, other } = draft;
+  const { parking, seats, welcome, records, checked, strava, other, extra = [] } = draft;
   const slashed = (yearMonth: string) => yearMonth.replace('-', '/');
   const rows: [label: string, value: string][] = [
     [
@@ -45,7 +47,11 @@ export function formatNote(draft: NoteDraft): string {
     [STRAVA.label, strava.join(' ')],
     [OTHER.label, other.replace(/\s*[\r\n]+\s*/g, ' ').trim()],
   ];
-  return ['［ヨリミチ］', ...rows.filter(([, value]) => value).map(([label, value]) => `${label}：${value}`)].join('\n');
+  return [
+    '［ヨリミチ］',
+    ...rows.filter(([, value]) => value).map(([label, value]) => `${label}：${value}`),
+    ...extra,
+  ].join('\n');
 }
 
 const join = (tokens: (string | undefined)[]) => tokens.filter(Boolean).join('／');

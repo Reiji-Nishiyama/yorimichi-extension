@@ -5,12 +5,13 @@ import {
   filterShops,
   FLAGS,
   isFiltering,
-  NO_FILTERS,
   PEOPLE_CHOICES,
+  SORTS,
   type Badge,
   type Filters,
   type Flag,
   type Shop,
+  type Sort,
 } from '../shops';
 import { Chip, ChipGroup } from './Chips';
 import { Icon } from './Icon';
@@ -30,11 +31,15 @@ export function Search({ shops, filters, onFilters, onOpen }: Props) {
       <FilterForm filters={filters} onFilters={onFilters} />
       <div class="result-head">
         <p role="status">{filtering ? ja.matched(matched.length) : ja.all(matched.length)}</p>
-        {filtering && (
-          <button class="link" onClick={() => onFilters({ ...NO_FILTERS, showNoInfo: filters.showNoInfo })}>
-            {ja.clear}
-          </button>
-        )}
+        <select
+          aria-label={ja.sort}
+          value={filters.sort}
+          onChange={(e) => onFilters({ ...filters, sort: e.currentTarget.value as Sort })}
+        >
+          {SORTS.map((sort) => (
+            <option key={sort} value={sort}>{ja.sorts[sort]}</option>
+          ))}
+        </select>
       </div>
       {filtering && matched.length === 0 && <p class="muted">{ja.noMatch}</p>}
       <Cards shops={matched} onOpen={onOpen} />
@@ -83,14 +88,21 @@ function FilterForm({ filters, onFilters }: Pick<Props, 'filters' | 'onFilters'>
           ))}
         </ChipGroup>
       ))}
-      <label class="check">
-        <input
-          type="checkbox"
-          checked={filters.showNoInfo}
-          onChange={(e) => set({ showNoInfo: e.currentTarget.checked })}
-        />
-        {ja.showNoInfo}
-      </label>
+      <div class="filters-foot">
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={filters.showNoInfo}
+            onChange={(e) => set({ showNoInfo: e.currentTarget.checked })}
+          />
+          {ja.showNoInfo}
+        </label>
+        {isFiltering(filters) && (
+          <button type="button" class="link" onClick={() => set({ keyword: '', minPeople: undefined, flags: [] })}>
+            {ja.clear}
+          </button>
+        )}
+      </div>
     </form>
   );
 }

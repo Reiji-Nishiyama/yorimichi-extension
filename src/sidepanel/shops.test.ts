@@ -55,3 +55,19 @@ describe('表示', () => {
     expect(shops.map(peopleText)).toEqual(['9人以上', '〜4人', '6人', undefined, undefined]);
   });
 });
+
+describe('並べ替え', () => {
+  const list = [
+    make('不明', '［ヨリミチ］\n駐輪：屋根○'),
+    make('4人', '［ヨリミチ］\nキャパ：〜4人\n確認：2026/11'),
+    make('9人', '［ヨリミチ］\nキャパ：9人以上\n確認：2025/12'),
+    make('4人その2', '［ヨリミチ］\n実績：4人\n確認：2026/11'),
+  ];
+  it.each([
+    ['list', ['不明', '4人', '9人', '4人その2']],
+    ['people', ['9人', '4人', '4人その2', '不明']],
+    ['checked', ['4人', '4人その2', '9人', '不明']],
+  ] as const)('%s', (sort, expected) => {
+    expect(filterShops(list, { ...NO_FILTERS, sort }).matched.map((s) => s.name)).toEqual(expected);
+  });
+});

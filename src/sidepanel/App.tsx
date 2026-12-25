@@ -3,18 +3,20 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Detail } from './components/Detail';
 import { Search } from './components/Search';
 import { Write } from './components/Write';
-import { newForm, type NoteForm } from './form';
+import { formFromNote, hasContent, newForm, toDraft, type NoteForm } from './form';
 import { ja } from './i18n/ja';
-import { NO_FILTERS, toShop, type Filters, type Shop } from './shops';
+import { toShop, type Filters, type Shop } from './shops';
 import { viewOf, type LoadedList, type PanelState } from './state';
+import { useFilters } from './storage';
 import { usePage } from './usePage';
 
 type Tab = keyof typeof ja.tabs;
 
 export function App({ tabId }: { tabId?: number }) {
   const { state, collect, open, closeDetail } = usePage(tabId);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useFilters();
   const [form, setForm] = useState<NoteForm>(() => newForm());
+  const [replaced, setReplaced] = useState<NoteForm>();
   const [tab, setTab] = useState<Tab>('search');
   const { page, progress, list } = state;
   const view = viewOf(state);
@@ -22,6 +24,17 @@ export function App({ tabId }: { tabId?: number }) {
   const total = page?.total ?? list?.total;
   const listId = page?.listId;
   const reload = () => listId && collect(listId);
+
+  const loadForm = (next: NoteForm) => {
+    setReplaced(hasContent(toDraft(form)) ? form : undefined);
+    setForm(next);
+  };
+  const rewrite = (shop: Shop) => {
+    // 開いているお店と同じなら、Googleマップの表記にそろえて「別のお店」と誤らないようにする
+    const isOpen = state.selected?.status === 'opened';
+    loadForm(formFromNote(shop.note, (isOpen && page?.placeName) || shop.name));
+    setTab('write');
+  };
 
   return (
     <>
@@ -38,7 +51,20 @@ export function App({ tabId }: { tabId?: number }) {
       </nav>
       <main class="main">
         {tab === 'write' ? (
-          <Write form={form} onForm={setForm} openShop={page?.placeName} />
+          <Write
+            form={form}
+            onForm={(next) => {
+              setReplaced(undefined);
+              setForm(next);
+            }}
+            openShop={page?.placeName}
+            replaced={replaced}
+            onLoad={loadForm}
+            onUndo={() => {
+              setForm(replaced!);
+              setReplaced(undefined);
+            }}
+          />
         ) : (
           <>
             {view === 'disconnected' && <Guide text={ja.disconnected} hint={ja.disconnectedHint} />}
@@ -69,6 +95,7 @@ export function App({ tabId }: { tabId?: number }) {
                 onFilters={setFilters}
                 onOpen={(shop) => open(shop.index, shop.name)}
                 onBack={closeDetail}
+                onRewrite={rewrite}
                 onRetry={reload}
                 canReload={page?.kind === 'list'}
               />
@@ -96,12 +123,14 @@ interface LoadedProps {
   onFilters: (filters: Filters) => void;
   onOpen: (shop: Shop) => void;
   onBack: () => void;
+  onRewrite: (shop: Shop) => void;
   onRetry: () => void;
   /** お店を開いている間は一覧が画面にないことがあるので、読み直せない */
   canReload: boolean;
 }
 
-function Loaded({ list, selected, filters, onFilters, onOpen, onBack, onRetry, canReload }: LoadedProps) {
+function Loaded(props: LoadedProps) {
+  const { list, selected, filters, onFilters, onOpen, onBack, onRewrite, onRetry, canReload } = props;
   const shops = useMemo(() => list.items.map(toShop), [list]);
   const shop = selected && shops[selected.index];
 
@@ -113,7 +142,15 @@ function Loaded({ list, selected, filters, onFilters, onOpen, onBack, onRetry, c
   }, [showingDetail]);
 
   if (shop) {
-    return <Detail shop={shop} status={selected.status} onBack={onBack} onOpen={() => onOpen(shop)} />;
+    return (
+      <Detail
+        shop={shop}
+        status={selected.status}
+        onBack={onBack}
+        onOpen={() => onOpen(shop)}
+        onRewrite={() => onRewrite(shop)}
+      />
+    );
   }
   return (
     <>

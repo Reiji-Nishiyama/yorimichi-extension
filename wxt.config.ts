@@ -9,7 +9,11 @@ export default defineConfig({
   srcDir: 'src',
   // 何がどこから来ているかを追えるように、自動importは使わない
   imports: false,
-  vite: () => ({ plugins: [preact()] }),
+  vite: () => ({
+    plugins: [preact()],
+    // 古いブラウザ向けの補助コード（fetchを使う）を入れない。通信するコードを一切含めないため
+    build: { modulePreload: { polyfill: false } },
+  }),
   // WSLからはWindowsのChromeを自動起動できないため、手で読み込む
   webExt: { disabled: true },
   manifest: {

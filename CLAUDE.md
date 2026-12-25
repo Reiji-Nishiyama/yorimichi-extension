@@ -27,6 +27,8 @@ PC版Chrome向けの拡張機能。Googleマップの「共有リスト」に書
 | `docs/05-ui.md` | サイドパネルの画面と見た目（デザインの基本ルール） |
 | `docs/06-roadmap.md` | マイルストーンと完了条件 |
 | `docs/07-store-and-policy.md` | 公開手順、権限、プライバシー、Googleの規約への配慮 |
+| `docs/privacy-policy.md` | プライバシーポリシー（利用者向け。ストアから参照する） |
+| `docs/store-listing.md` | Chromeウェブストアの掲載内容と登録の手順 |
 | `docs/fixtures/` | 実際のリストから取ったメモの実例（パーサーのテストに使う） |
 | `assets/` | ロゴ（SVG）と拡張機能のアイコン（PNG） |
 
@@ -37,7 +39,7 @@ PC版Chrome向けの拡張機能。Googleマップの「共有リスト」に書
 - テストは Vitest（単体、`src/**/*.test.ts`）と Playwright（`e2e/`。Googleマップをまねたページに、ビルドした拡張機能を読み込んで確かめる）
 - UIはサイドパネル（`chrome.sidePanel`）。Googleマップの画面への部品の差し込みは原則しない
 - 外部への通信は一切しない（Googleマップのページを読むだけ）。解析ツールも入れない
-- 保存はブラウザ内（`chrome.storage.local`）の設定と下書きだけ
+- 保存はブラウザ内（`chrome.storage.local`）の絞り込み条件と設定だけ
 
 ## コマンド
 
@@ -47,6 +49,7 @@ Node 22.12以上（`.nvmrc` は24。`nvm use` で切り替える）。
 | --- | --- |
 | `npm run build` | `.output/chrome-mv3/` に出力。`chrome://extensions` の「パッケージ化されていない拡張機能を読み込む」で入れる |
 | `npm run dev` | 変更を監視してビルド（ブラウザは自動で開かない） |
+| `npm run zip` | ストアに出すZIPを `.output/` に作る |
 | `npm run typecheck` / `npm test` / `npm run test:e2e` | 型チェック／単体テスト／ビルドして通し確認（初回は `npx playwright install chromium`） |
 
 ## 守るべきルール

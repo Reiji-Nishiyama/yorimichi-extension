@@ -1,18 +1,26 @@
 import type { NoteDraft } from '../shared/note/format';
 import { isStravaUrl } from '../shared/note/parse';
-import type { Parking, Range, Seats, Welcome } from '../shared/note/types';
+import { OTHER } from '../shared/note/vocabulary';
+import type { Parking, Range, Seats, Welcome, YorimichiNote } from '../shared/note/types';
 
 /** 「書く」の入力。未選択（undefined）は「わからない」で、メモに書かない */
 export interface NoteForm {
   parking: Parking;
   seats: Seats;
   welcome: Welcome;
+  /** 既存のメモから引き継いだ実績 */
+  records: YorimichiNote['records'];
+  /** 新しく書き足す実績 */
   recordPeople: string;
   /** 'YYYY-MM' */
   recordMonth: string;
   checked: string;
   strava: string;
   other: string;
+  /** 既存のメモから引き継いだ、項目にできない行 */
+  extra: string;
+  /** 読み込んだメモに書かれていた確認の年月 */
+  previousChecked?: string;
   /** 入力を始めたときに開いていたお店。別のお店に貼る間違いを防ぐ */
   shopName?: string;
 }
@@ -35,11 +43,36 @@ export function newForm(now = new Date()): NoteForm {
     parking: {},
     seats: {},
     welcome: {},
+    records: [],
     recordPeople: '',
     recordMonth: month,
     checked: month,
     strava: '',
     other: '',
+    extra: '',
+  };
+}
+
+/** 既存のメモをフォームに読み込む。項目にできない行や語も extra に残し、書き直しで失わないようにする */
+export function formFromNote(note: YorimichiNote, shopName?: string, now?: Date): NoteForm {
+  const form = { ...newForm(now), shopName };
+  if (!note.isYorimichi) return { ...form, other: note.raw };
+
+  const others = note.notes.filter((n) => n.label === OTHER.label);
+  const lines = note.notes.filter((n) => n.label !== OTHER.label);
+  return {
+    ...form,
+    parking: note.parking,
+    seats: note.seats,
+    welcome: note.welcome,
+    records: note.records,
+    previousChecked: note.checked,
+    strava: note.strava.join(' '),
+    other: others.map((n) => n.text).join(' '),
+    extra: [
+      ...lines.map(({ label, text }) => (label ? `${label}：${text}` : text)),
+      ...note.unparsed.map(({ label, token }) => `${label}：${token}`),
+    ].join('\n'),
   };
 }
 
@@ -55,15 +88,19 @@ export function toDraft(form: NoteForm): NoteDraft {
     parking: form.parking,
     seats: form.seats,
     welcome: form.welcome,
-    records: people > 0 ? [{ people, ...(form.recordMonth && { yearMonth: form.recordMonth }) }] : [],
+    records: [
+      ...(people > 0 ? [{ people, ...(form.recordMonth && { yearMonth: form.recordMonth }) }] : []),
+      ...form.records,
+    ],
     checked: form.checked || undefined,
     strava: splitUrls(form.strava).filter(isStravaUrl),
     other: form.other.trim(),
+    extra: form.extra.split('\n').map((l) => l.trim()).filter(Boolean),
   };
 }
 
 /** 確認の年月（最初から入っている）のほかに、書くことがあるか */
-export function hasContent({ parking, seats, welcome, records, strava, other }: NoteDraft): boolean {
+export function hasContent({ parking, seats, welcome, records, strava, other, extra = [] }: NoteDraft): boolean {
   const chosen = [parking, seats, welcome].some((s) => Object.values(s).some((v) => v !== undefined));
-  return chosen || records.length > 0 || strava.length > 0 || other !== '';
+  return chosen || records.length > 0 || strava.length > 0 || other !== '' || extra.length > 0;
 }
