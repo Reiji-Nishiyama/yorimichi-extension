@@ -33,6 +33,21 @@ describe('サイドパネルの状態', () => {
     expect(viewOf(reduce(left, onList('A')))).toBe('items');
   });
 
+  it('お店を開いている間も、リストの名前と件数を保つ', () => {
+    const state = run(
+      { type: 'page/status', kind: 'list', listId: 'A', listName: 'カフェ', total: 31 },
+      { type: 'page/status', kind: 'place', listId: 'A' },
+    );
+    expect(state.page).toEqual({ kind: 'place', listId: 'A', listName: 'カフェ', total: 31 });
+    expect(reduce(state, onList('B')).page?.total).toBeUndefined();
+  });
+
+  it('選び直したあとに届いた前のお店の結果は無視する', () => {
+    const state = run(...loadedA, { type: 'open-requested', index: 1 }, { type: 'open-requested', index: 2 });
+    expect(reduce(state, { type: 'place/opened', index: 1, ok: false }).selected?.status).toBe('opening');
+    expect(reduce(state, { type: 'place/opened', index: 2, ok: true }).selected?.status).toBe('opened');
+  });
+
   it('読み取りに失敗したら結果を出さない', () => {
     const state = run(...loadedA, { type: 'list/error', reason: 'no-items' });
     expect(viewOf(state)).toBe('error');

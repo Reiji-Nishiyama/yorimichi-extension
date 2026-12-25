@@ -18,6 +18,20 @@ export function kindFromUrl(url: string): PageStatus['kind'] {
   return listIdFromUrl(url) ? 'list' : 'other';
 }
 
+/** 開いているお店を表す文字列（店名とお店のID）。地図を動かしただけでは変わらない */
+export function placeFromUrl(url: string): { name: string; key: string } | undefined {
+  const segment = /\/maps\/place\/([^/?#]*)/.exec(url)?.[1];
+  if (segment === undefined) return undefined;
+  const id = /!1s(0x[0-9a-f]+:0x[0-9a-f]+)/i.exec(url)?.[1] ?? '';
+  let name = segment;
+  try {
+    name = decodeURIComponent(segment.replaceAll('+', ' '));
+  } catch {
+    // 不正な%表記ならそのまま使う
+  }
+  return { name, key: `${segment} ${id}` };
+}
+
 /** 「作成者名·NN か所·共有リスト」の行と、その上のリスト名を探す */
 export function findHeader(): ListHeader | undefined {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

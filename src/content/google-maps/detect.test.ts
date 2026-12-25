@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kindFromUrl, listIdFromUrl } from './detect';
+import { kindFromUrl, listIdFromUrl, placeFromUrl } from './detect';
 import { cleanLines, parseCount } from './selectors';
 
 const LIST = 'https://www.google.com/maps/@35.4,139.3,10z/data=!4m3!11m2!2sAbC-_123!3e3?entry=ttu';
@@ -15,6 +15,17 @@ describe('URLの判定', () => {
   ])('%s', (url, kind, id) => {
     expect(kindFromUrl(url)).toBe(kind);
     expect(listIdFromUrl(url)).toBe(id);
+  });
+});
+
+describe('お店の識別', () => {
+  it('地図を動かしても同じお店とみなす', () => {
+    expect(placeFromUrl(PLACE)).toEqual({ name: 'カ', key: '%E3%82%AB 0x1:0x2' });
+    expect(placeFromUrl(PLACE.replace('@35,139,17z', '@36,140,12z'))).toEqual(placeFromUrl(PLACE));
+  });
+  it('お店でないページと、不正な%表記', () => {
+    expect(placeFromUrl(LIST)).toBeUndefined();
+    expect(placeFromUrl('https://www.google.com/maps/place/%E3%8/@1,2,3z')?.name).toBe('%E3%8');
   });
 });
 

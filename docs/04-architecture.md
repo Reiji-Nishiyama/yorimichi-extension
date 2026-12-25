@@ -137,6 +137,7 @@ while (sc && !(sc.scrollHeight > sc.clientHeight + 50 &&
 ### メモの取り出し
 
 - 項目の文字全体から、button部分（店名・評価・価格帯・ジャンル）を除いた残りをメモとする
+- 自分のリストなどでメモが入力欄（`textarea`）に入っているときは、その中身をメモとする（`innerText` には出ないため）
 - 残りが空ならメモなし
 - 取り出したメモは `shared/note/parse.ts` に渡す。content script では解釈しない（読み取りと解釈を分ける）
 
@@ -159,7 +160,10 @@ while (sc && !(sc.scrollHeight > sc.clientHeight + 50 &&
 
 - サイドパネルで選んだお店の **項目の順番と店名** を content script に送る
 - content script は該当する項目を `scrollIntoView` してから button をクリックする（Googleマップ自身がお店の詳細を開く）
-- 見つからなければ（一覧が読み直された等）店名で探し直し、それでもなければ失敗を返す
+- まだ読み込まれていない位置のお店なら、そこまで一覧をスクロールする
+- 見つからなければ（一覧が読み直された等）店名で探し直し、それでもなければ失敗を返す。同じ店名が複数あって決められないときも失敗とする
+- お店の詳細が一覧と入れ替わって一覧が画面にないときは、ブラウザの「戻る」で一覧に戻ってから探す（ヨリミチが開いたお店を表示しているときだけ）
+- クリックのあと、URLがそのお店のものに変わったことを確かめてから成功とする
 
 ### 失敗の検出
 
@@ -181,7 +185,7 @@ while (sc && !(sc.scrollHeight > sc.clientHeight + 50 &&
 | `list/items` | content → panel | `{ listId, items: { index, name, subtitle, note }[] , complete: boolean }` |
 | `list/error` | content → panel | `{ reason: 'no-items' | 'no-scroller' | 'count-mismatch' | 'unknown' }` |
 | `place/open` | panel → content | `{ index, name }` |
-| `place/opened` | content → panel | `{ ok: boolean }` |
+| `place/opened` | content → panel | `{ index, ok: boolean }` |
 
 - `subtitle` は評価・価格帯・ジャンルの行（表示の補助。保存しない）
 - サイドパネルは受け取った `note` を parser に通し、`YorimichiNote` にしてから表示・絞り込みに使う

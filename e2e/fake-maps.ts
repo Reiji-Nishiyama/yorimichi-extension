@@ -15,6 +15,10 @@ export interface FakeOptions {
   /** ヘッダーに出す件数（省略時は shops の数） */
   total?: number;
   hideCount?: boolean;
+  /** 自分のリストのように、メモが入力欄に入っている */
+  editable?: boolean;
+  /** お店を開くと、一覧が詳細と入れ替わって消える（既定では一覧が残る） */
+  replaceOnOpen?: boolean;
 }
 
 export function fakeMapsHtml(options: FakeOptions): string {
@@ -38,7 +42,16 @@ window.show = (o) => {
       const b = item.querySelector('button');
       b.querySelector('.name').textContent = s.name;
       for (const t of [s.rating, s.genre]) if (t) b.append(Object.assign(document.createElement('div'), { textContent: t }));
-      if (s.note) item.querySelector('.n').textContent = s.note; else item.querySelector('.n').remove();
+      if (o.editable) {
+        const t = Object.assign(document.createElement('textarea'), { placeholder: 'メモを追加', value: s.note ?? '' });
+        item.querySelector('.n').append(t);
+      } else if (s.note) item.querySelector('.n').textContent = s.note; else item.querySelector('.n').remove();
+      const id = o.shops.indexOf(s) + 1;
+      b.onclick = () => {
+        const list = location.href.match(/!11m2!2s[^!]+!3e3/)[0];
+        history.pushState({}, '', '/maps/place/' + encodeURIComponent(s.name).replaceAll('%20', '+') + '/@35,139,17z/data=!4m9!1m2!11m1' + list + '!3m5!1s0x' + id + ':0x0!8m2!3d35!4d139');
+        if (o.replaceOnOpen) panel.innerHTML = '<h1></h1>', panel.firstChild.textContent = s.name;
+      };
       box.append(item);
     }
     n += PAGE;
@@ -50,6 +63,7 @@ window.show = (o) => {
     setTimeout(() => { more(); busy = false; }, 200);
   });
 };
-show(${JSON.stringify(options).replaceAll('<', '\\u003c')});
+window.addEventListener('popstate', () => { if (!location.pathname.includes('/place/')) show(window.current); });
+show(window.current = ${JSON.stringify(options).replaceAll('<', '\\u003c')});
 </script>`;
 }

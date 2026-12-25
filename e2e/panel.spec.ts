@@ -57,17 +57,16 @@ async function open(context: BrowserContext, url: string, options: FakeOptions) 
 
 const cards = (panel: Page) => panel.locator('.card');
 
-test('31か所のリストで、全店名とメモ6件の原文が出る', async ({ context }) => {
+test('31か所のリストで、全店名が出て、メモ6件が解釈される', async ({ context }) => {
   const known = fixtureShops();
   const shops = [...filler(31 - known.length), ...known];
   const { maps, panel } = await open(context, listUrl('CAFE'), { title: 'カフェ', shops });
 
   await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
   await expect(panel.locator('.header')).toContainText('カフェ・31か所');
-  expect(await cards(panel).locator('h2').allTextContents()).toEqual(shops.map((s) => s.name));
-  expect(await panel.locator('.note').allTextContents()).toEqual(known.map((s) => s.note).filter(Boolean));
+  expect(await cards(panel).locator('.card-name').allTextContents()).toEqual(shops.map((s) => s.name));
+  await expect(panel.locator('.badges')).toHaveCount(6);
   expect(await maps.locator('#sc').evaluate((e) => e.scrollTop)).toBe(0);
-  await panel.screenshot({ path: 'test-results/panel.png' });
 });
 
 test('200件超のリストも全件読む', async ({ context }) => {
@@ -80,8 +79,8 @@ test('1件だけのリストを読む', async ({ context }) => {
   const shops = [{ name: 'ひとつ', genre: 'カフェ', note: 'おいしい\nパン屋' }];
   const { panel } = await open(context, listUrl('ONE'), { title: '一軒', shops });
   await expect(cards(panel)).toHaveCount(1);
-  await expect(panel.locator('.card h2')).toHaveText('ひとつ');
-  expect(await panel.locator('.note').textContent()).toContain('おいしい\nパン屋');
+  await expect(panel.locator('.card-name')).toHaveText('ひとつ');
+  expect(await panel.locator('.card-memo').textContent()).toBe('おいしい\nパン屋');
 });
 
 test('全件そろわなければ、一部だけと伝える', async ({ context }) => {
@@ -128,4 +127,79 @@ test('サイドパネルはGoogleマップのタブでだけ有効', async ({ co
   await expect.poll(enabled).toEqual([true, true]);
   await maps.goto('https://www.google.com/search?q=x');
   await expect.poll(enabled).toEqual([false, false]);
+});
+
+const cafe = () => {
+  const known = fixtureShops();
+  return { title: 'カフェ', shops: [...filler(31 - known.length), ...known] };
+};
+const chip = (panel: Page, name: string) => panel.getByRole('button', { name, exact: true });
+
+test('条件とキーワードで絞り込む', async ({ context }) => {
+  const { panel } = await open(context, listUrl('CAFE'), cafe());
+  await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
+
+  for (const name of ['6人以上', '地球ロック', 'ジャージ歓迎']) await chip(panel, name).click();
+  await expect(panel.getByText('6件が条件に合います')).toBeVisible();
+  await expect(cards(panel)).toHaveCount(6);
+  await expect(cards(panel).first().locator('.badge.caution')).toHaveText('一部の席から');
+  await panel.screenshot({ path: 'test-results/search.png' });
+
+  await panel.getByLabel('情報なしのお店も表示').check();
+  await expect(cards(panel)).toHaveCount(31);
+  await panel.getByLabel('情報なしのお店も表示').uncheck();
+
+  await panel.getByRole('searchbox').fill('聖地');
+  await expect(panel.locator('.card-name')).toHaveText(['チェレステカフェ']);
+
+  await panel.getByRole('button', { name: '条件をクリア' }).click();
+  await expect(cards(panel)).toHaveCount(31);
+
+  // 幅320pxでも横にはみ出さない
+  await panel.setViewportSize({ width: 320, height: 800 });
+  expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+for (const replaceOnOpen of [false, true]) {
+  test(`お店を続けて開ける（一覧が${replaceOnOpen ? '消える' : '残る'}画面）`, async ({ context }) => {
+    const { maps, panel } = await open(context, listUrl('CAFE'), { ...cafe(), replaceOnOpen });
+    await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
+    const placeName = () => decodeURIComponent(new URL(maps.url()).pathname.split('/')[3] ?? '').replaceAll('+', ' ');
+
+    await cards(panel).filter({ hasText: 'チェレステカフェ' }).click();
+    await expect.poll(placeName).toBe('チェレステカフェ');
+    await expect(panel.getByRole('heading', { level: 1 })).toHaveText('チェレステカフェ');
+    await expect(panel.locator('.row', { hasText: '席から' })).toContainText('一部の席から');
+    await expect(panel.locator('.row', { hasText: 'トイレ' })).toContainText('—');
+    await expect(panel.getByText('Googleマップでお店を開いています')).toBeHidden();
+    await expect(panel.locator('.header')).toContainText('カフェ・31か所');
+    await panel.getByText('メモの原文を見る').click();
+    expect(await panel.locator('.raw').textContent()).toBe(fixtureShops()[0]!.note);
+    if (!replaceOnOpen) await panel.screenshot({ path: 'test-results/detail.png', fullPage: true });
+
+    // 一覧の下のほうのお店（読み込み直しが必要な位置）も開ける
+    await panel.getByRole('button', { name: '一覧へ' }).click();
+    await cards(panel).filter({ hasText: 'Rive Montagne' }).click();
+    await expect.poll(placeName, { timeout: 15_000 }).toBe('Rive Montagne');
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('お店を開けなければ、そう伝える', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('A'), { title: 'A', shops: filler(3) });
+  await expect(cards(panel)).toHaveCount(3);
+  await maps.evaluate(() => document.getElementById('panel')!.replaceChildren());
+  await cards(panel).first().click();
+  await expect(panel.getByRole('alert')).toContainText('お店を開けませんでした');
+});
+
+test('入力欄に入っているメモを読み、書き足したら読み直せる', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { ...cafe(), editable: true });
+  await expect(cards(panel)).toHaveCount(31, { timeout: 20_000 });
+  await expect(panel.locator('.badges')).toHaveCount(6);
+  await expect(panel.locator('.card-memo')).toHaveCount(0);
+
+  await maps.locator('textarea').first().fill('［ヨリミチ］\n駐輪：屋根○');
+  await panel.getByRole('button', { name: 'リストを読み直す' }).click();
+  await expect(panel.locator('.badges')).toHaveCount(7, { timeout: 20_000 });
 });

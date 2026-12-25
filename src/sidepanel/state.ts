@@ -16,12 +16,16 @@ export interface PanelState {
   progress?: { loaded: number; total: number };
   list?: LoadedList;
   error?: ListErrorReason;
+  /** 詳細を表示しているお店と、Googleマップで開く操作の状況 */
+  selected?: { index: number; status: 'opening' | 'opened' | 'failed' };
 }
 
 export type PanelAction =
   | ContentMessage
   | { type: 'disconnected' }
-  | { type: 'collect-requested'; listId: string };
+  | { type: 'collect-requested'; listId: string }
+  | { type: 'open-requested'; index: number }
+  | { type: 'detail-closed' };
 
 export function reduce(state: PanelState, action: PanelAction): PanelState {
   switch (action.type) {
@@ -31,7 +35,12 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return { page: state.page, requestedListId: action.listId };
     case 'page/status': {
       const { type: _, ...page } = action;
-      return { ...state, page };
+      // お店を開くと一覧の見出しが読めなくなるので、同じリストの間は前の名前と件数を使う
+      const before = state.page?.listId === page.listId ? state.page : undefined;
+      return {
+        ...state,
+        page: { ...page, listName: page.listName ?? before?.listName, total: page.total ?? before?.total },
+      };
     }
     case 'list/progress':
       return { ...state, progress: { loaded: action.loaded, total: action.total } };
@@ -39,6 +48,14 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       const { type: _, ...list } = action;
       return { ...state, list, progress: undefined, error: undefined };
     }
+    case 'open-requested':
+      return { ...state, selected: { index: action.index, status: 'opening' } };
+    case 'place/opened':
+      // 別のお店を選び直したあとに届いた、前のお店の結果は無視する
+      if (state.selected?.index !== action.index) return state;
+      return { ...state, selected: { index: action.index, status: action.ok ? 'opened' : 'failed' } };
+    case 'detail-closed':
+      return { ...state, selected: undefined };
     case 'list/error':
       return { ...state, list: undefined, progress: undefined, error: action.reason };
   }

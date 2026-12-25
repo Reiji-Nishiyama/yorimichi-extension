@@ -1,10 +1,15 @@
 import logo from '../../assets/yorimichi-logo.svg';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Detail } from './components/Detail';
+import { Search } from './components/Search';
 import { ja } from './i18n/ja';
-import { viewOf, type LoadedList } from './state';
+import { NO_FILTERS, toShop, type Filters, type Shop } from './shops';
+import { viewOf, type LoadedList, type PanelState } from './state';
 import { usePage } from './usePage';
 
 export function App({ tabId }: { tabId?: number }) {
-  const { state, collect } = usePage(tabId);
+  const { state, collect, open, closeDetail } = usePage(tabId);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const { page, progress, list } = state;
   const view = viewOf(state);
   const total = page?.total ?? list?.total;
@@ -38,7 +43,18 @@ export function App({ tabId }: { tabId?: number }) {
             <button class="primary" onClick={reload}>{ja.retry}</button>
           </div>
         )}
-        {view === 'items' && list && <Items list={list} onRetry={reload} />}
+        {view === 'items' && list && (
+          <Loaded
+            list={list}
+            selected={state.selected}
+            filters={filters}
+            onFilters={setFilters}
+            onOpen={(shop) => open(shop.index, shop.name)}
+            onBack={closeDetail}
+            onRetry={reload}
+            canReload={page?.kind === 'list'}
+          />
+        )}
       </main>
     </>
   );
@@ -53,7 +69,32 @@ function Guide({ text, hint }: { text: string; hint: string }) {
   );
 }
 
-function Items({ list, onRetry }: { list: LoadedList; onRetry: () => void }) {
+interface LoadedProps {
+  list: LoadedList;
+  selected: PanelState['selected'];
+  filters: Filters;
+  onFilters: (filters: Filters) => void;
+  onOpen: (shop: Shop) => void;
+  onBack: () => void;
+  onRetry: () => void;
+  /** お店を開いている間は一覧が画面にないことがあるので、読み直せない */
+  canReload: boolean;
+}
+
+function Loaded({ list, selected, filters, onFilters, onOpen, onBack, onRetry, canReload }: LoadedProps) {
+  const shops = useMemo(() => list.items.map(toShop), [list]);
+  const shop = selected && shops[selected.index];
+
+  // 詳細から戻ったら、一覧の見ていた位置に戻す
+  const listTop = useRef(0);
+  const showingDetail = shop !== undefined;
+  useLayoutEffect(() => {
+    window.scrollTo(0, showingDetail ? 0 : listTop.current);
+  }, [showingDetail]);
+
+  if (shop) {
+    return <Detail shop={shop} status={selected.status} onBack={onBack} onOpen={() => onOpen(shop)} />;
+  }
   return (
     <>
       {!list.complete && (
@@ -62,16 +103,18 @@ function Items({ list, onRetry }: { list: LoadedList; onRetry: () => void }) {
           <button class="primary" onClick={onRetry}>{ja.retry}</button>
         </div>
       )}
-      <p class="muted summary">{ja.summary(list.items.length, list.items.filter((i) => i.note).length)}</p>
-      <ul class="cards">
-        {list.items.map((item) => (
-          <li class="card" key={item.index}>
-            <h2>{item.name}</h2>
-            {item.subtitle && <p class="muted">{item.subtitle}</p>}
-            {item.note ? <p class="note">{item.note}</p> : <p class="muted">{ja.noNote}</p>}
-          </li>
-        ))}
-      </ul>
+      {list.complete && canReload && (
+        <button class="link reload" onClick={onRetry}>{ja.reload}</button>
+      )}
+      <Search
+        shops={shops}
+        filters={filters}
+        onFilters={onFilters}
+        onOpen={(s) => {
+          listTop.current = window.scrollY;
+          onOpen(s);
+        }}
+      />
     </>
   );
 }

@@ -1,3 +1,3 @@
 import { defineConfig } from '@playwright/test';
 
-export default defineConfig({ testDir: 'e2e', timeout: 60_000, fullyParallel: true, workers: 4 });
+export default defineConfig({ testDir: 'e2e', timeout: 60_000, fullyParallel: true, workers: 6 });

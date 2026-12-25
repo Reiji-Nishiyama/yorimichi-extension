@@ -1,6 +1,6 @@
 import type { ListErrorReason, ListItem } from '../../shared/messages';
 import { findHeader, listIdFromUrl, type ListHeader } from './detect';
-import { cleanLines, isScroller, visibleText } from './selectors';
+import { cleanLines, isScroller, isVisible, visibleText } from './selectors';
 
 const WAIT_FOR_LIST_MS = 10_000;
 const SETTLE_MS = 400;
@@ -14,7 +14,7 @@ export class CollectError extends Error {
   }
 }
 
-interface LocatedList {
+export interface LocatedList {
   header: ListHeader;
   scroller: HTMLElement;
 }
@@ -34,25 +34,13 @@ export async function collectList(
   const listId = listIdFromUrl(location.href);
   if (!listId) throw new CollectError('unknown');
 
-  const { header, scroller } = await waitForList(signal);
+  const list = await waitForList(signal);
+  const { header, scroller } = list;
   const { total } = header;
   const originalTop = scroller.scrollTop;
 
-  let loaded = findPlaceButtons(scroller, header.element).length;
-  onProgress(loaded, total);
   try {
-    for (let i = 0, stalls = 0; i < MAX_SCROLLS && loaded < total && stalls < MAX_STALLS; i++) {
-      // 増えなかったときは少し戻してから下げ、読み込みのきっかけを作り直す
-      if (stalls > 0) scroller.scrollTop -= 200;
-      await sleep(stalls > 0 ? 50 : 0, signal);
-      scroller.scrollTop = scroller.scrollHeight;
-      await sleep(SCROLL_WAIT_MS, signal);
-
-      const count = findPlaceButtons(scroller, header.element).length;
-      stalls = count > loaded ? 0 : stalls + 1;
-      loaded = count;
-      onProgress(loaded, total);
-    }
+    await loadUntil(list, total, signal, (loaded) => onProgress(loaded, total));
 
     // 読んでいる間に別のリストへ移っていたら、混ざった結果を返さない
     if (!scroller.isConnected || listIdFromUrl(location.href) !== listId) {
@@ -68,8 +56,38 @@ export async function collectList(
   }
 }
 
+/** 一覧を下へスクロールし、count 件読み込まれるか、増えなくなるまで続ける */
+export async function loadUntil(
+  { header, scroller }: LocatedList,
+  count: number,
+  signal: AbortSignal,
+  onProgress: (loaded: number) => void = () => {},
+): Promise<void> {
+  let loaded = findPlaceButtons(scroller, header.element).length;
+  onProgress(loaded);
+  for (let i = 0, stalls = 0; i < MAX_SCROLLS && loaded < count && stalls < MAX_STALLS; i++) {
+    // 増えなかったときは少し戻してから下げ、読み込みのきっかけを作り直す
+    if (stalls > 0) scroller.scrollTop -= 200;
+    await sleep(stalls > 0 ? 50 : 0, signal);
+    scroller.scrollTop = scroller.scrollHeight;
+    await sleep(SCROLL_WAIT_MS, signal);
+
+    const next = findPlaceButtons(scroller, header.element).length;
+    stalls = next > loaded ? 0 : stalls + 1;
+    loaded = next;
+    onProgress(loaded);
+  }
+}
+
+/** いま画面にある一覧。お店の詳細と入れ替わって消えていれば undefined */
+export function locateList(): LocatedList | undefined {
+  const header = findHeader();
+  const scroller = header && findScroller(header.element);
+  return scroller && findPlaceButtons(scroller, header.element).length > 0 ? { header, scroller } : undefined;
+}
+
 /** 一覧が表示され、中身が落ち着くまで待つ（移動直後は前のリストが残っていることがある） */
-async function waitForList(signal: AbortSignal): Promise<LocatedList> {
+export async function waitForList(signal: AbortSignal): Promise<LocatedList> {
   const deadline = Date.now() + WAIT_FOR_LIST_MS;
   let previous = '';
   let reason: ListErrorReason = 'unknown';
@@ -108,7 +126,7 @@ function findScroller(headerEl: HTMLElement): HTMLElement | undefined {
  * 評価の有無には頼らず、スクロール要素からの位置（タグの並び）でグループにし、
  * 複数行の文字（店名＋評価やジャンル）を持つものが最も多いグループを選ぶ。
  */
-function findPlaceButtons(scroller: HTMLElement, headerEl: HTMLElement): HTMLElement[] {
+export function findPlaceButtons(scroller: HTMLElement, headerEl: HTMLElement): HTMLElement[] {
   const groups = new Map<string, { buttons: HTMLElement[]; multiline: number }>();
   for (const button of scroller.querySelectorAll<HTMLElement>('button, [role="button"]')) {
     const afterHeader =
@@ -136,11 +154,16 @@ function findPlaceButtons(scroller: HTMLElement, headerEl: HTMLElement): HTMLEle
   return best?.buttons ?? [];
 }
 
+/** buttonの文字。1行目が店名 */
+export function buttonLines(button: HTMLElement): string[] {
+  return cleanLines(button.innerText).filter(Boolean);
+}
+
 function readItems(scroller: HTMLElement, headerEl: HTMLElement): ListItem[] {
   const buttons = findPlaceButtons(scroller, headerEl);
   const levels = itemLevels(buttons, scroller, headerEl);
   return buttons.map((button, index) => {
-    const [name = '', ...rest] = cleanLines(button.innerText).filter(Boolean);
+    const [name = '', ...rest] = buttonLines(button);
     return { index, name, subtitle: rest.join(' '), note: readNote(button, levels) };
   });
 }
@@ -163,13 +186,20 @@ function itemLevels(buttons: HTMLElement[], scroller: HTMLElement, headerEl: HTM
   return min;
 }
 
+/** 自分のリストではメモが入力欄に入っていることがあり、その中身は innerText に出ない */
+function noteText(el: HTMLElement): string {
+  const fields = el instanceof HTMLTextAreaElement ? [el] : [...el.querySelectorAll('textarea')];
+  const values = fields.filter((f) => isVisible(f) && f.value.trim()).map((f) => f.value);
+  return values.length > 0 ? values.join('\n') : visibleText(el);
+}
+
 /** お店の範囲の中で、buttonのあとに続く文字をメモとして読む（改行はそのまま） */
 function readNote(button: HTMLElement, levels: number): string {
   const parts: string[] = [];
   let el: HTMLElement = button;
   for (let i = 0; i < levels; i++) {
     for (let s = el.nextSibling; s; s = s.nextSibling) {
-      if (s instanceof HTMLElement) parts.push(visibleText(s));
+      if (s instanceof HTMLElement) parts.push(noteText(s));
       else if (s.nodeType === Node.TEXT_NODE) parts.push(s.nodeValue ?? '');
     }
     el = el.parentElement!;
@@ -180,7 +210,7 @@ function readNote(button: HTMLElement, levels: number): string {
     .join('\n');
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
     const onAbort = () => {

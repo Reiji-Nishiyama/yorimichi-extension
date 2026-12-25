@@ -24,6 +24,7 @@ export type ContentMessage =
   | ({ type: 'page/status' } & PageStatus)
   | { type: 'list/progress'; loaded: number; total: number }
   | { type: 'list/items'; listId: string; items: ListItem[]; total: number; complete: boolean }
-  | { type: 'list/error'; reason: ListErrorReason };
+  | { type: 'list/error'; reason: ListErrorReason }
+  | { type: 'place/opened'; index: number; ok: boolean };
 
-export type PanelMessage = { type: 'list/collect' };
+export type PanelMessage = { type: 'list/collect' } | { type: 'place/open'; index: number; name: string };

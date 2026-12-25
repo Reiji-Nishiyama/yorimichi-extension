@@ -36,10 +36,16 @@ export function usePage(tabId: number | undefined) {
     portRef.current?.postMessage({ type: 'list/collect' } satisfies PanelMessage);
   }, []);
 
+  const open = useCallback((index: number, name: string) => {
+    dispatch({ type: 'open-requested', index });
+    portRef.current?.postMessage({ type: 'place/open', index, name } satisfies PanelMessage);
+  }, []);
+  const closeDetail = useCallback(() => dispatch({ type: 'detail-closed' }), []);
+
   const autoListId = shouldAutoCollect(state);
   useEffect(() => {
     if (autoListId) collect(autoListId);
   }, [autoListId, collect]);
 
-  return { state, collect };
+  return { state, collect, open, closeDetail };
 }
