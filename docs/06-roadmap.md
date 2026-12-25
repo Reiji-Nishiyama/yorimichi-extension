@@ -17,10 +17,10 @@
 
 ## M1. メモの解釈
 
-- [ ] `shared/note/vocabulary.ts`：見出し・語・別名の定義（`03-note-format.md`）
-- [ ] `shared/note/parse.ts`：メモ → `YorimichiNote`
-- [ ] テスト：`docs/fixtures/` の全例と、`03-note-format.md` 5章の表の全ケース
-- [ ] 解釈できなかった語を `unparsed` に残す
+- [x] `shared/note/vocabulary.ts`：見出し・語・別名の定義（`03-note-format.md`）
+- [x] `shared/note/parse.ts`：メモ → `YorimichiNote`
+- [x] テスト：`docs/fixtures/` の全例と、`03-note-format.md` 5章の表の全ケース
+- [x] 解釈できなかった語を `unparsed` に残す
 
 **DoD**：テストがすべて通る。fixturesの6件が期待どおりに解釈される。
 
