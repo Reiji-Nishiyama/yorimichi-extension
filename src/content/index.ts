@@ -51,7 +51,10 @@ function serve(port: Browser.runtime.Port): void {
   const open = async (index: number, name: string) => {
     const signal = start();
     const ok = await openPlace(index, name, signal).catch(() => false);
-    if (!signal.aborted) send({ type: 'place/opened', index, ok });
+    if (signal.aborted) return;
+    // 開いているお店の名前を先に伝え、前のお店と取り違えないようにする
+    checkStatus();
+    send({ type: 'place/opened', index, ok });
   };
 
   const write = async (request: WriteRequest) => {

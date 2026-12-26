@@ -414,3 +414,17 @@ test('入力が受け付けられなければ、確かめられなかったと�
   await writeButton(panel).click();
   await expect(panel.getByText('入力できたか確かめられませんでした')).toBeVisible();
 });
+
+test('続けて開いたお店のメモをすぐ書き始めても、前のお店と取り違えない', async ({ context }) => {
+  const { panel } = await open(context, listUrl('MINE'), { title: 'A', shops: filler(5), editable: true });
+  await expect(cards(panel)).toHaveCount(5);
+  for (const name of ['お店1', 'お店2', 'お店3', 'お店4']) {
+    await startRewrite(panel, name);
+    await expect(panel.locator('.shop')).toHaveText(`お店：${name}`);
+    // 開いているお店の名前が遅れて届いても、食い違いにならない
+    await panel.waitForTimeout(1200);
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await chip(panel, '探す').click();
+    await panel.getByRole('button', { name: '一覧へ' }).click();
+  }
+});
