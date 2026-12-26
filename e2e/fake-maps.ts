@@ -45,13 +45,20 @@ window.show = (o) => {
       b.querySelector('.name').textContent = s.name;
       for (const t of [s.rating, s.genre]) if (t) b.append(Object.assign(document.createElement('div'), { textContent: t }));
       if (o.editable) {
-        const t = Object.assign(document.createElement('textarea'), { placeholder: 'メモを追加', value: s.note ?? '' });
+        // 未記入のお店では入力欄が隠れていて、「メモを追加」を押すと出る
+        const n = item.querySelector('.n');
+        n.innerHTML = '<div><button aria-label="メモを追加"><div><span>\uE145</span><span>メモ</span></div></button></div><div><textarea aria-label="メモ" maxlength="4000"></textarea><label>メモを追加</label></div>';
+        const [add, box2] = n.children;
+        const t = n.querySelector('textarea');
+        t.value = s.note ?? '';
+        const showField = (on) => { add.style.display = on ? 'none' : ''; box2.style.display = on ? '' : 'none'; };
+        showField(!!s.note);
+        add.firstChild.onclick = () => setTimeout(() => { showField(true); t.focus(); }, 200);
         // 本物と同じく、入力した時点で保存する
         t.addEventListener('input', () => {
           if (o.rejectInput) t.value = s.note ?? '';
           else s.note = t.value;
         });
-        item.querySelector('.n').append(t);
       } else if (s.note) item.querySelector('.n').textContent = s.note; else item.querySelector('.n').remove();
       const id = o.shops.indexOf(s) + 1;
       b.onclick = () => {

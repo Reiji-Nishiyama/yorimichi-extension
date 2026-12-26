@@ -1,6 +1,6 @@
 import { browser, type Browser } from 'wxt/browser';
 import { PORT_NAME, type ContentMessage, type PanelMessage, type WriteRequest, type WriteResult } from '../shared/messages';
-import { CollectError, collectList } from './google-maps/collect';
+import { CollectError, collectList, readOpenItem } from './google-maps/collect';
 import { readStatus } from './google-maps/detect';
 import { openPlace } from './google-maps/open-place';
 import { writeNote } from './google-maps/write-note';
@@ -28,6 +28,7 @@ function serve(port: Browser.runtime.Port): void {
 
   const checkStatus = () => {
     const status = readStatus();
+    if (status.kind === 'place' && status.listId && status.placeName) status.openItem = readOpenItem(status.placeName);
     const key = JSON.stringify(status);
     if (key === lastStatus) return;
     lastStatus = key;

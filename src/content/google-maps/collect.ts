@@ -1,6 +1,6 @@
-import type { ListErrorReason, ListItem } from '../../shared/messages';
+import { sameName, type ListErrorReason, type ListItem } from '../../shared/messages';
 import { findHeader, listIdFromUrl, type ListHeader } from './detect';
-import { cleanLines, isScroller, isVisible, visibleText } from './selectors';
+import { cleanLines, isAddNoteButton, isScroller, isVisible, visibleText } from './selectors';
 
 const WAIT_FOR_LIST_MS = 10_000;
 const SETTLE_MS = 400;
@@ -159,23 +159,57 @@ export function buttonLines(button: HTMLElement): string[] {
   return cleanLines(button.innerText).filter(Boolean);
 }
 
-/** お店のメモ欄。閲覧のみのリストなどでなければ undefined。2つ以上あるときも決められないので undefined */
-export function findNoteField({ header, scroller }: LocatedList, button: HTMLElement): HTMLTextAreaElement | undefined {
-  const buttons = findPlaceButtons(scroller, header.element);
-  const fields = nodesAfter(button, itemLevels(buttons, scroller, header.element))
+export interface NoteArea {
+  /** 表示中のメモ欄。閲覧のみのリストなどでなければ undefined。2つ以上あるときも決められないので undefined */
+  field?: HTMLTextAreaElement;
+  /** メモ欄が隠れているときの「メモを追加」ボタン */
+  addButton?: HTMLElement;
+  /** いまのメモ */
+  note: string;
+}
+
+export function findNoteArea({ header, scroller }: LocatedList, button: HTMLElement): NoteArea {
+  const levels = itemLevels(findPlaceButtons(scroller, header.element), scroller, header.element);
+  const nodes = nodesAfter(button, levels);
+  const fields = textareasIn(nodes).filter((f) => isVisible(f) && !f.disabled && !f.readOnly);
+  const addButtons = nodes
     .filter((n) => n instanceof HTMLElement)
-    .flatMap((n) => (n instanceof HTMLTextAreaElement ? [n] : [...n.querySelectorAll('textarea')]))
-    .filter((f) => isVisible(f) && !f.disabled && !f.readOnly);
-  return fields.length === 1 ? fields[0] : undefined;
+    .flatMap((n) => [n, ...n.querySelectorAll<HTMLElement>('*')])
+    .filter((e) => isAddNoteButton(e) && isVisible(e));
+  return {
+    field: fields.length === 1 ? fields[0] : undefined,
+    addButton: fields.length === 0 && addButtons.length === 1 ? addButtons[0] : undefined,
+    note: readNote(button, levels),
+  };
+}
+
+function textareasIn(nodes: ChildNode[]): HTMLTextAreaElement[] {
+  return nodes
+    .filter((n) => n instanceof HTMLElement)
+    .flatMap((n) => (n instanceof HTMLTextAreaElement ? [n] : [...n.querySelectorAll('textarea')]));
 }
 
 function readItems(scroller: HTMLElement, headerEl: HTMLElement): ListItem[] {
   const buttons = findPlaceButtons(scroller, headerEl);
   const levels = itemLevels(buttons, scroller, headerEl);
-  return buttons.map((button, index) => {
-    const [name = '', ...rest] = buttonLines(button);
-    return { index, name, subtitle: rest.join(' '), note: readNote(button, levels) };
-  });
+  return buttons.map((button, index) => readItem(button, index, levels));
+}
+
+function readItem(button: HTMLElement, index: number, levels: number): ListItem {
+  const [name = '', ...rest] = buttonLines(button);
+  return { index, name, subtitle: rest.join(' '), note: readNote(button, levels) };
+}
+
+/** 開いているお店を、いま画面にある一覧から店名で探して読む。スクロールはしない */
+export function readOpenItem(placeName: string): ListItem | undefined {
+  const list = locateList();
+  if (!list) return undefined;
+  const { scroller, header } = list;
+  const buttons = findPlaceButtons(scroller, header.element);
+  const found = buttons.filter((b) => sameName(buttonLines(b)[0] ?? '', placeName));
+  // 同じ店名が複数あれば、推測せずあきらめる
+  if (found.length !== 1) return undefined;
+  return readItem(found[0]!, buttons.indexOf(found[0]!), itemLevels(buttons, scroller, header.element));
 }
 
 /** buttonから何段上までが「そのお店だけ」の範囲か。全店で同じ構造なので最小値にそろえる */
@@ -196,11 +230,12 @@ function itemLevels(buttons: HTMLElement[], scroller: HTMLElement, headerEl: HTM
   return min;
 }
 
-/** 自分のリストではメモが入力欄に入っていることがあり、その中身は innerText に出ない */
-function noteText(el: HTMLElement): string {
-  const fields = el instanceof HTMLTextAreaElement ? [el] : [...el.querySelectorAll('textarea')];
-  const values = fields.filter((f) => isVisible(f) && f.value.trim()).map((f) => f.value);
-  return values.length > 0 ? values.join('\n') : visibleText(el);
+/** 表示中の文字。「メモを追加」ボタンの文字は、メモではないので除く */
+function textOf(node: ChildNode): string {
+  if (!(node instanceof HTMLElement)) return node.nodeType === Node.TEXT_NODE ? (node.nodeValue ?? '') : '';
+  if (isAddNoteButton(node)) return '';
+  const hasAddButton = [...node.querySelectorAll('button, [role="button"]')].some(isAddNoteButton);
+  return hasAddButton ? [...node.childNodes].map(textOf).join('\n') : visibleText(node);
 }
 
 /** お店の範囲の中で、buttonのあとに続くもの */
@@ -216,10 +251,17 @@ function nodesAfter(button: HTMLElement, levels: number): ChildNode[] {
   return nodes;
 }
 
-/** buttonのあとに続く文字をメモとして読む（改行はそのまま） */
+/**
+ * buttonのあとに続く文字をメモとして読む（改行はそのまま）。
+ * 自分のリストではメモが入力欄に入っていて innerText に出ないので、入力欄があればその中身だけを読む。
+ */
 function readNote(button: HTMLElement, levels: number): string {
-  return nodesAfter(button, levels)
-    .map((n) => (n instanceof HTMLElement ? noteText(n) : n.nodeType === Node.TEXT_NODE ? (n.nodeValue ?? '') : ''))
+  const nodes = nodesAfter(button, levels);
+  const fields = textareasIn(nodes);
+  const visible = fields.filter(isVisible);
+  const values = (visible.length > 0 ? visible : fields).map((f) => f.value).filter((v) => v.trim());
+  const parts = visible.length > 0 || values.length > 0 ? values : nodes.map(textOf);
+  return parts
     .map((p) => cleanLines(p).join('\n').trim())
     .filter(Boolean)
     .join('\n');

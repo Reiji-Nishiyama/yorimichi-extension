@@ -1,12 +1,25 @@
 import logo from '../../assets/yorimichi-logo.svg';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { normalizeNote } from '../shared/messages';
+import { formatNote } from '../shared/note/format';
+import { parseNote } from '../shared/note/parse';
 import { Detail } from './components/Detail';
 import { Search } from './components/Search';
 import { Write } from './components/Write';
-import { findWriteTarget, formFromNote, hasContent, newForm, toDraft, type NoteForm } from './form';
+import {
+  findFormShop,
+  findOpenShop,
+  formFromNote,
+  hasContent,
+  isBlank,
+  newForm,
+  toDraft,
+  type NoteForm,
+  type OpenShop,
+} from './form';
 import { ja } from './i18n/ja';
 import { toShop, type Filters, type Shop } from './shops';
-import { sameTarget, viewOf, type LoadedList, type PanelState } from './state';
+import { sameShop, viewOf, type LoadedList, type PanelState } from './state';
 import { useFilters } from './storage';
 import { usePage } from './usePage';
 
@@ -26,29 +39,57 @@ export function App({ tabId }: { tabId?: number }) {
   const reload = () => listId && collect(listId);
 
   const loadForm = (next: NoteForm) => {
-    setReplaced(hasContent(toDraft(form)) ? form : undefined);
+    setReplaced(hasContent(toDraft(form)) && form !== untouched.current ? form : undefined);
     setForm(next);
   };
-  const writable = view === 'items' ? list : undefined;
-  const target = writable && findWriteTarget(form, page?.placeName, writable);
+  const openShop = findOpenShop(page, list);
+  const formShop = findFormShop(form, openShop, view === 'items' ? list : undefined);
+
+  /** 手を加えていないフォーム。別のお店を開いたら、確かめずに読み込み直してよい */
+  const untouched = useRef<NoteForm | undefined>(undefined);
+  const formOf = ({ note, ...shop }: OpenShop): NoteForm => ({ ...formFromNote(parseNote(note), shop.name), shop });
+  const setUntouched = (next: NoteForm) => {
+    untouched.current = next;
+    setForm(next);
+  };
+
+  // 「書く」では、開いているお店のメモを読み込んでおく。書きかけのものは置き換えない
+  useEffect(() => {
+    if (tab !== 'write' || !openShop || state.write?.status === 'writing') return;
+    const same = form.shop && sameShop(form.shop, openShop, list);
+    if (same && normalizeNote(openShop.note) === normalizeNote(form.baseNote)) return;
+    if (form === untouched.current || isBlank(form)) {
+      setUntouched(formOf(openShop));
+    } else if (same && openShop.note === formatNote(toDraft(form))) {
+      // コピーした文面を、利用者がメモ欄に貼り付けた
+      setUntouched({ ...form, baseNote: openShop.note });
+    }
+  }, [tab, openShop?.listId, openShop?.index, openShop?.name, openShop?.note]);
 
   // 入力した（元に戻した）メモを、次に入力するときに比べるもとにする
   const written = state.write;
   useEffect(() => {
-    if (!written || !list || (written.status !== 'written' && written.status !== 'restored')) return;
-    const baseNote = list.items[written.target.index]?.note ?? '';
-    setForm((f) =>
-      sameTarget(findWriteTarget(f, page?.placeName, list), written.target) ? { ...f, shop: written.target, baseNote } : f,
-    );
+    if (!written || (written.status !== 'written' && written.status !== 'restored')) return;
+    if (!sameShop(form.shop ?? formShop, written.target, list)) return;
+    const next = { ...form, shop: written.target, baseNote: normalizeNote(written.text) };
+    if (formatNote(toDraft(form)) === written.text) setUntouched(next);
+    else setForm(next);
   }, [written]);
 
+  const loadShop = (shop: OpenShop) => {
+    const next = formOf(shop);
+    loadForm(next);
+    untouched.current = next;
+  };
+
   const rewrite = (shop: Shop) => {
-    // 開いているお店と同じなら、Googleマップの表記にそろえて「別のお店」と誤らないようにする
-    const isOpen = state.selected?.status === 'opened';
-    loadForm({
-      ...formFromNote(shop.note, (isOpen && page?.placeName) || shop.name),
-      shop: { listId: list!.listId, index: shop.index, name: shop.name },
-    });
+    const chosen = { listId: list!.listId, index: shop.index, name: shop.name };
+    // 開いているお店と同じなら、読み込んだときのものより新しい、いまのメモを使う
+    const next = formOf(openShop && sameShop(chosen, openShop, list) ? openShop : { ...chosen, note: shop.note.raw });
+    // 一覧とURLで店名の表記が違うお店を、別のお店と誤らないようにする
+    if (!openShop && state.selected?.status === 'opened' && page?.placeName) next.shopName = page.placeName;
+    loadForm(next);
+    untouched.current = next;
     setTab('write');
   };
 
@@ -73,9 +114,11 @@ export function App({ tabId }: { tabId?: number }) {
               setReplaced(undefined);
               setForm(next);
             }}
-            openShop={page?.placeName}
-            target={target}
-            currentNote={target && writable?.items[target.index]?.note}
+            openName={openShop?.name ?? page?.placeName}
+            openShop={openShop}
+            isOther={!!form.shop && !!openShop && !sameShop(form.shop, openShop, list)}
+            target={formShop}
+            onLoadShop={loadShop}
             write={state.write}
             onWrite={write}
             replaced={replaced}

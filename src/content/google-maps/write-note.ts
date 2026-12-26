@@ -1,9 +1,11 @@
 import { normalizeNote, type WriteRequest, type WriteResult } from '../../shared/messages';
-import { findNoteField, sleep } from './collect';
+import { findNoteArea, sleep } from './collect';
 import { listIdFromUrl } from './detect';
 import { findButton, showList } from './open-place';
 
 const SETTLE_MS = 1000;
+const FIELD_TIMEOUT_MS = 3000;
+const POLL_MS = 100;
 
 /**
  * お店1件のメモ欄に文面を入力する。入力した時点でGoogleマップが保存するので、
@@ -17,10 +19,22 @@ export async function writeNote(request: WriteRequest, signal: AbortSignal): Pro
   const findField = async () => {
     const list = await showList(signal);
     const button = list && (await findButton(list, index, name, signal));
-    return button ? { button, field: findNoteField(list, button) } : undefined;
+    return button ? { button, ...findNoteArea(list, button) } : undefined;
   };
 
-  const found = await findField();
+  let found = await findField();
+  // 未記入のお店では、「メモを追加」を押すまでメモ欄が出ない
+  if (found?.addButton) {
+    if (listIdFromUrl(location.href) !== listId) return fail('no-shop');
+    if (normalizeNote(found.note) !== normalizeNote(expected)) return fail('changed');
+    found.button.scrollIntoView({ block: 'center' });
+    found.addButton.click();
+    const deadline = Date.now() + FIELD_TIMEOUT_MS;
+    while (found && !found.field && Date.now() < deadline) {
+      await sleep(POLL_MS, signal);
+      found = await findField();
+    }
+  }
   if (!found) return fail('no-shop');
   const { button, field } = found;
   if (!field) return fail('no-field');
@@ -35,8 +49,8 @@ export async function writeNote(request: WriteRequest, signal: AbortSignal): Pro
 
   // 画面が描き直されることがあるので、メモ欄を探し直して確かめる
   await sleep(SETTLE_MS, signal);
-  const after = (await findField())?.field;
-  return after && normalizeNote(after.value) === normalizeNote(text) ? { ok: true, previous } : fail('unknown');
+  const after = await findField();
+  return after && normalizeNote(after.note) === normalizeNote(text) ? { ok: true, previous } : fail('unknown');
 }
 
 /** 利用者が打ち込んだときと同じ出来事が起きるように入力する */

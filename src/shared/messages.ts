@@ -9,6 +9,8 @@ export interface PageStatus {
   total?: number;
   /** 開いているお店の名前。表示にだけ使う */
   placeName?: string;
+  /** 一覧の中の、開いているお店。いまのメモを含む。1つに決まらなければ undefined */
+  openItem?: ListItem;
 }
 
 export interface ListItem {
@@ -43,6 +45,12 @@ export function normalizeNote(text: string): string {
     .map((l) => l.trim())
     .join('\n')
     .trim();
+}
+
+/** 一覧とURLの店名を比べる。全角・半角、濁点の表し方、空白の数の違いは無視する */
+export function sameName(a: string, b: string): boolean {
+  const key = (s: string) => s.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  return key(a) === key(b);
 }
 
 export type ContentMessage =

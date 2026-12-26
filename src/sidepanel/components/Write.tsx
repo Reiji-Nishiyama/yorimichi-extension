@@ -13,12 +13,16 @@ import {
   newForm,
   toDraft,
   type NoteForm,
+  type OpenShop,
 } from '../form';
+import { sameName } from '../../shared/messages';
 import { ja, markText } from '../i18n/ja';
 import type { MarkField } from '../shops';
 import { sameTarget, type WriteState, type WriteTarget } from '../state';
 import { Chip, ChipGroup } from './Chips';
 import { Icon } from './Icon';
+
+const targetOf = ({ listId, index, name }: OpenShop): WriteTarget => ({ listId, index, name });
 
 const COPIED_MS = 3000;
 const RACKS: Rack[] = ['saddle', 'front-wheel', 'other', 'none'];
@@ -27,10 +31,15 @@ interface Props {
   form: NoteForm;
   onForm: (form: NoteForm) => void;
   /** いまGoogleマップで開いているお店 */
-  openShop?: string;
-  /** メモ欄に入力するお店と、一覧で読んだメモ。1つに決まらなければ undefined */
-  target?: WriteTarget;
-  currentNote?: string;
+  openName?: string;
+  /** 一覧の中で1つに決まったときの、開いているお店 */
+  openShop?: OpenShop;
+  /** フォームが、開いているお店とは別のお店のものか */
+  isOther: boolean;
+  /** メモ欄に入力するお店と、いまのメモ。1つに決まらなければ undefined */
+  target?: OpenShop;
+  /** お店のいまのメモをフォームに読み込む */
+  onLoadShop: (shop: OpenShop) => void;
   write?: WriteState;
   onWrite: (target: WriteTarget, expected: string, text: string, undoing: boolean) => void;
   /** 既存のメモを読み込む前の入力。元に戻せるように取っておく */
@@ -40,15 +49,16 @@ interface Props {
 }
 
 export function Write(props: Props) {
-  const { form, onForm, openShop, target, currentNote, write, onWrite, replaced, onLoad, onUndo } = props;
-  const set = (change: Partial<NoteForm>) => onForm({ ...form, shopName: form.shopName ?? openShop, ...change });
+  const { form, onForm, openName, openShop, isOther, target, onLoadShop, write, onWrite, replaced, onLoad, onUndo } = props;
+  const set = (change: Partial<NoteForm>) => onForm({ ...form, shopName: form.shopName ?? openName, ...change });
   const setIn = (section: SectionKey, field: string, value: unknown) =>
     set({ [section]: { ...form[section], [field]: value } });
 
   const draft = toDraft(form);
   const ready = hasContent(draft);
-  const shopName = form.shopName ?? openShop;
-  const mismatch = form.shopName && openShop && form.shopName !== openShop;
+  const shopName = form.shopName ?? openName;
+  const mismatch =
+    isOther || (!(form.shop && openShop) && form.shopName && openName && !sameName(form.shopName, openName));
 
   const marks = (section: SectionKey) =>
     SECTIONS[section].marks.map((m) => {
@@ -69,9 +79,13 @@ export function Write(props: Props) {
       <p class={shopName ? 'shop' : 'muted'}>{shopName ? ja.shop(shopName) : ja.noShop}</p>
       {mismatch && (
         <div class="notice" role="alert">
-          <p>{ja.otherShop(form.shopName!, openShop)}</p>
-          <button type="button" class="primary" onClick={() => onForm(newForm())}>{ja.clearForm}</button>
-          <button type="button" class="link" onClick={() => onForm({ ...form, shopName: openShop, shop: undefined, baseNote: '' })}>
+          <p>{ja.otherShop(form.shopName!, openName!)}</p>
+          {openShop?.note ? (
+            <button type="button" class="primary" onClick={() => onLoadShop(openShop)}>{ja.loadOpenNote}</button>
+          ) : (
+            <button type="button" class="primary" onClick={() => onForm(newForm())}>{ja.clearForm}</button>
+          )}
+          <button type="button" class="link" onClick={() => onForm({ ...form, shopName: openName, shop: openShop && targetOf(openShop), baseNote: '' })}>
             {ja.keepForOpenShop}
           </button>
         </div>
@@ -183,7 +197,8 @@ export function Write(props: Props) {
             text={text}
             baseNote={form.baseNote}
             target={mismatch ? undefined : target}
-            currentNote={currentNote}
+            unavailable={mismatch ? ja.writeOtherShop : shopName ? ja.writeNotFound(shopName) : ja.writeNeedsShop}
+            onLoadShop={onLoadShop}
             write={write}
             onWrite={onWrite}
           />
@@ -217,16 +232,22 @@ function LoadNote({ onLoad }: { onLoad: (raw: string) => void }) {
 
 /** 確かめた1件のお店のメモ欄に、ボタンを押したときだけ入力する */
 function WriteNote(
-  props: Pick<Props, 'target' | 'currentNote' | 'write' | 'onWrite'> & { text?: string; baseNote: string },
+  props: Pick<Props, 'target' | 'onLoadShop' | 'write' | 'onWrite'> & { text?: string; baseNote: string; unavailable: string },
 ) {
-  const { target, currentNote, write, onWrite, text, baseNote } = props;
+  const { target, onLoadShop, write, onWrite, text, baseNote, unavailable } = props;
   const busy = write?.status === 'writing';
-  const existing = baseNote === '' && !!currentNote;
+  const existing = baseNote === '' && !!target?.note;
   const result = write && sameTarget(write.target, target) ? write : undefined;
   return (
     <>
-      {text && !target && <p class="muted">{ja.writeUnavailable}</p>}
-      {text && target && existing && <p class="warn">{ja.hasExisting}</p>}
+      {!target && <p class="muted">{unavailable}</p>}
+      {!text && target && !existing && <p class="muted">{ja.writeInvite(target.name)}</p>}
+      {target && existing && (
+        <>
+          <p class="warn">{ja.hasExisting}</p>
+          <button type="button" class="primary" onClick={() => onLoadShop(target)}>{ja.loadCurrentNote}</button>
+        </>
+      )}
       {text && target && !existing && (
         <>
           <p class="muted">{ja.writeHint(target.name)}</p>
@@ -234,7 +255,7 @@ function WriteNote(
             type="button"
             class="primary"
             disabled={busy || text === baseNote}
-            onClick={() => onWrite(target, baseNote, text, false)}
+            onClick={() => onWrite(targetOf(target), baseNote, text, false)}
           >
             {ja.writeNote}
           </button>

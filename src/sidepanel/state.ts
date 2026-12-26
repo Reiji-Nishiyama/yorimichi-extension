@@ -1,5 +1,6 @@
 import {
   normalizeNote,
+  sameName,
   type ContentMessage,
   type ListErrorReason,
   type ListItem,
@@ -69,9 +70,16 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       const { type: _, ...page } = action;
       // お店を開くと一覧の見出しが読めなくなるので、同じリストの間は前の名前と件数を使う
       const before = state.page?.listId === page.listId ? state.page : undefined;
+      // 一覧が描き直されている間に読めなくても、同じお店なら前に読んだものを使う
+      const openItem = page.openItem ?? (page.placeName && page.placeName === before?.placeName ? before.openItem : undefined);
       return {
         ...state,
-        page: { ...page, listName: page.listName ?? before?.listName, total: page.total ?? before?.total },
+        page: {
+          ...page,
+          listName: page.listName ?? before?.listName,
+          total: page.total ?? before?.total,
+          ...(openItem && { openItem }),
+        },
       };
     }
     case 'list/progress':
@@ -94,13 +102,17 @@ export function reduce(state: PanelState, action: PanelAction): PanelState {
       return { ...state, write: { target, text, undoing, undo, status: 'writing' } };
     }
     case 'note/written': {
-      const { write, list } = state;
+      const { write, list, page } = state;
       if (write?.status !== 'writing' || write.target.index !== action.index) return state;
       if (!action.ok) return { ...state, write: { ...write, status: 'failed', reason: action.reason } };
       const note = normalizeNote(write.text);
       return {
         ...state,
         list: list?.listId === write.target.listId ? withNote(list, write.target, note) : list,
+        page:
+          page?.openItem && page.listId === write.target.listId && isItem(page.openItem, write.target)
+            ? { ...page, openItem: { ...page.openItem, note } }
+            : page,
         write: write.undoing
           ? { ...write, status: 'restored', undo: undefined }
           : { ...write, status: 'written', undo: { text: write.undo?.text ?? action.previous, expected: write.text } },
@@ -116,8 +128,20 @@ export function sameTarget(a: WriteTarget | undefined, b: WriteTarget | undefine
 }
 
 /** 入力したメモを、読み直さなくても一覧に反映する */
-function withNote(list: LoadedList, { index, name }: WriteTarget, note: string): LoadedList {
-  return { ...list, items: list.items.map((i) => (i.index === index && i.name === name ? { ...i, note } : i)) };
+function withNote(list: LoadedList, target: WriteTarget, note: string): LoadedList {
+  // 読み込んだあとに並びが変わっていれば、店名が1つに決まるときだけ反映する
+  const sameNames = list.items.filter((i) => i.name === target.name);
+  const found = sameNames.find((i) => isItem(i, target)) ?? (sameNames.length === 1 ? sameNames[0] : undefined);
+  return { ...list, items: list.items.map((i) => (i === found ? { ...i, note } : i)) };
+}
+
+const isItem = (item: ListItem, { index, name }: WriteTarget) => item.index === index && item.name === name;
+
+/** 同じお店か。並びが変わって番号がずれても、一覧に同じ店名がほかになければ同じとみなす */
+export function sameShop(a: WriteTarget | undefined, b: WriteTarget | undefined, list?: LoadedList): boolean {
+  if (sameTarget(a, b)) return true;
+  if (!a || !b || a.listId !== b.listId || !sameName(a.name, b.name)) return false;
+  return (list?.items.filter((i) => sameName(i.name, a.name)).length ?? 0) <= 1;
 }
 
 export type View =

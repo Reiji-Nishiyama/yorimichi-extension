@@ -199,6 +199,7 @@ test('入力欄に入っているメモを読み、書き足したら読み直�
   await expect(panel.locator('.badges')).toHaveCount(6);
   await expect(panel.locator('.card-memo')).toHaveCount(0);
 
+  await maps.getByRole('button', { name: 'メモを追加' }).first().click();
   await maps.locator('textarea').first().fill('［ヨリミチ］\n駐輪：屋根○');
   await panel.getByRole('button', { name: 'リストを読み直す' }).click();
   await expect(panel.locator('.badges')).toHaveCount(7, { timeout: 20_000 });
@@ -243,6 +244,7 @@ test('書いたメモをコピーしてメモ欄に貼り、読み直すと絞�
 
   // Googleマップのメモ欄に、実際のクリップボードから貼る
   await maps.bringToFront();
+  await maps.getByRole('button', { name: 'メモを追加' }).nth(1).click();
   const memo = maps.locator('textarea').nth(1);
   await memo.click();
   await maps.keyboard.press('Control+V');
@@ -390,9 +392,16 @@ test('メモがあるお店に、新しく書き始めた内容では上書き�
   await expect(cards(panel)).toHaveCount(3);
   await maps.getByRole('button', { name: '峠の店' }).click();
   await chip(panel, '書く').click();
+  await expect(panel.getByLabel('その他（ひとこと）')).toHaveValue('大事なメモ');
+  await panel.getByRole('button', { name: '入力をクリア' }).click();
   await panel.getByLabel('その他（ひとこと）').fill('新しい');
   await expect(panel.getByText('すでにメモがあります')).toBeVisible();
   await expect(writeButton(panel)).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'いまのメモを読み込む' }).click();
+  await expect(panel.getByLabel('その他（ひとこと）')).toHaveValue('大事なメモ');
+  await panel.getByRole('button', { name: '前の入力に戻す' }).click();
+  await expect(panel.getByLabel('その他（ひとこと）')).toHaveValue('新しい');
 });
 
 test('閲覧のみのリストでは、何も変えずにコピーを案内する', async ({ context }) => {
@@ -427,4 +436,127 @@ test('続けて開いたお店のメモをすぐ書き始めても、前のお�
     await chip(panel, '探す').click();
     await panel.getByRole('button', { name: '一覧へ' }).click();
   }
+});
+
+const NOTE = '［ヨリミチ］\n駐輪：地球ロック○\n確認：2026/10';
+const noted = (): Shop[] => ['一番', '二番', '三番'].map((name, i) => ({ name, rating: '4.0(8)', genre: 'カフェ', note: i < 2 ? NOTE : '' }));
+const openInMaps = (maps: Page, name: string) => maps.getByRole('button', { name }).click();
+const other = (panel: Page) => panel.getByLabel('その他（ひとこと）');
+
+for (const replaceOnOpen of [false, true]) {
+  test(`Googleマップで開いたお店のメモを、貼り付けずに直せる（一覧が${replaceOnOpen ? '消える' : '残る'}画面）`, async ({ context }) => {
+    const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops: noted(), editable: true, replaceOnOpen });
+    await expect(cards(panel)).toHaveCount(3);
+    await chip(panel, '書く').click();
+    await expect(panel.getByText('共有リストでお店を開くと')).toBeVisible();
+
+    await openInMaps(maps, '一番');
+    await expect(panel.locator('.shop')).toHaveText('お店：一番');
+    await expect(panel.locator('.preview .raw')).toContainText('地球ロック○');
+    await other(panel).fill('追記');
+    await writeButton(panel).click();
+    if (replaceOnOpen) {
+      // 利用者が開いたお店からは勝手に「戻る」をしない。一覧がないので、何も変えずに案内する
+      await expect(panel.getByText('一覧を表示してから、もう一度')).toBeVisible({ timeout: 15_000 });
+      expect(await savedNote(maps, '一番')).toBe(NOTE);
+      await maps.goBack();
+      await writeButton(panel).click();
+    }
+    await expect(panel.getByText('メモ欄に入力しました')).toBeVisible({ timeout: 15_000 });
+    expect(await savedNote(maps, '一番')).toMatch(/地球ロック○[^]*その他：追記/);
+    expect(await savedNote(maps, '二番')).toBe(NOTE);
+  });
+}
+
+test('開くお店を変えると読み込み直すが、書きかけは置き換えない', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops: noted(), editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await openInMaps(maps, '一番');
+  await chip(panel, '書く').click();
+  await expect(panel.locator('.shop')).toHaveText('お店：一番');
+
+  // 手を加えていなければ、そのまま切り替わる
+  await openInMaps(maps, '三番');
+  await expect(panel.locator('.shop')).toHaveText('お店：三番');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.getByText('項目を選ぶと、「三番」のメモ欄に入力できます。')).toBeVisible();
+
+  await other(panel).fill('書きかけ');
+  await openInMaps(maps, '二番');
+  await expect(panel.getByRole('alert')).toContainText('「三番」のものです。いまは「二番」');
+  await expect(other(panel)).toHaveValue('書きかけ');
+  await expect(writeButton(panel)).toHaveCount(0);
+
+  await panel.getByRole('button', { name: '開いているお店のメモを読み込む' }).click();
+  await expect(panel.locator('.shop')).toHaveText('お店：二番');
+  await expect(panel.locator('.preview .raw')).toContainText('地球ロック○');
+  await panel.getByRole('button', { name: '前の入力に戻す' }).click();
+  await expect(other(panel)).toHaveValue('書きかけ');
+});
+
+test('読み込んだあとにリストへ追加したお店にも、先頭の並びがずれても入力できる', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops: noted(), editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await maps.evaluate((shops) => (window as any).show(((window as any).current = { title: 'A', shops, editable: true })), [
+    { name: '追加した店', rating: '4.0(8)', genre: 'カフェ', note: '' },
+    ...noted(),
+  ]);
+  await openInMaps(maps, '追加した店');
+  await chip(panel, '書く').click();
+  await expect(panel.locator('.shop')).toHaveText('お店：追加した店');
+  await other(panel).fill('海が見える');
+  await writeButton(panel).click();
+  await expect(panel.getByText('メモ欄に入力しました')).toBeVisible({ timeout: 15_000 });
+  expect(await savedNote(maps, '追加した店')).toContain('その他：海が見える');
+
+  // 番号がずれたお店も、正しいお店に入力する
+  await openInMaps(maps, '一番');
+  await expect(panel.locator('.shop')).toHaveText('お店：一番');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await other(panel).fill('追記');
+  await writeButton(panel).click();
+  await expect.poll(() => savedNote(maps, '一番')).toContain('その他：追記');
+  expect(await savedNote(maps, '追加した店')).toContain('その他：海が見える');
+});
+
+test('同じ店名が複数あって決められなければ、入力させずに理由を伝える', async ({ context }) => {
+  const shops = [...noted(), { name: '一番', rating: '3.0(2)', genre: 'パン屋', note: '別の店' }];
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops, editable: true });
+  await expect(cards(panel)).toHaveCount(4);
+  await maps.getByRole('button', { name: '一番' }).first().click();
+  await chip(panel, '書く').click();
+  await expect(panel.getByText('「一番」がリストのどのお店か確かめられないため')).toBeVisible();
+  await other(panel).fill('追記');
+  await expect(writeButton(panel)).toHaveCount(0);
+});
+
+test('コピーした文面をメモ欄に貼ったあと、別のお店に移れる', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops: noted(), editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await openInMaps(maps, '三番');
+  await chip(panel, '書く').click();
+  await expect(panel.locator('.shop')).toHaveText('お店：三番');
+  await other(panel).fill('静か');
+  await maps.getByRole('button', { name: 'メモを追加' }).click();
+  await maps.locator('textarea').nth(2).fill((await panel.locator('.preview .raw').textContent())!);
+  await expect(writeButton(panel)).toBeDisabled();
+  await openInMaps(maps, '一番');
+  await expect(panel.locator('.shop')).toHaveText('お店：一番');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+});
+
+test('「メモを追加」の文字や見出しを、お店のメモと取り違えない', async ({ context }) => {
+  const { maps, panel } = await open(context, listUrl('MINE'), { title: 'A', shops: noted(), editable: true });
+  await expect(cards(panel)).toHaveCount(3);
+  await expect(panel.locator('.badges')).toHaveCount(2);
+  await expect(panel.locator('.card-memo')).toHaveCount(0);
+  await expect(cards(panel).filter({ hasText: '三番' })).not.toContainText('メモあり');
+
+  // 空の入力欄が出ているときも同じ
+  await maps.getByRole('button', { name: 'メモを追加' }).click();
+  await expect(maps.locator('textarea').nth(2)).toBeVisible();
+  await openInMaps(maps, '三番');
+  await chip(panel, '書く').click();
+  await expect(panel.getByText('項目を選ぶと、「三番」のメモ欄に入力できます。')).toBeVisible();
+  await expect(other(panel)).toHaveValue('');
 });

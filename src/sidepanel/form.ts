@@ -1,4 +1,5 @@
-import { type LoadedList, type WriteTarget } from './state';
+import { sameName, type ListItem, type PageStatus } from '../shared/messages';
+import { sameShop, type LoadedList, type WriteTarget } from './state';
 import type { NoteDraft } from '../shared/note/format';
 import { isStravaUrl } from '../shared/note/parse';
 import { OTHER } from '../shared/note/vocabulary';
@@ -67,6 +68,36 @@ export function findWriteTarget(form: NoteForm, openShop: string | undefined, li
   const name = shop?.name ?? form.shopName ?? openShop;
   const found = list.items.filter((i) => i.name === name);
   return found.length === 1 ? { listId: list.listId, index: found[0]!.index, name: found[0]!.name } : undefined;
+}
+
+/** 開いているお店と、いまのメモ */
+export interface OpenShop extends WriteTarget {
+  note: string;
+}
+
+/** 開いているお店を1つに決める。画面の一覧から読めたものを優先し、なければ読み込んだ一覧から探す */
+export function findOpenShop(page: PageStatus | undefined, loaded: LoadedList | undefined): OpenShop | undefined {
+  if (page?.kind !== 'place' || !page.listId || !page.placeName) return undefined;
+  const { listId, placeName, openItem } = page;
+  const list = loaded?.listId === listId ? loaded : undefined;
+  const sameNames = list?.items.filter((i) => sameName(i.name, placeName)) ?? [];
+  if (sameNames.length > 1) return undefined;
+  const item: ListItem | undefined = openItem ?? sameNames[0];
+  return item && { listId, index: item.index, name: item.name, note: item.note };
+}
+
+/** フォームのメモを入力するお店と、いまのメモ */
+export function findFormShop(form: NoteForm, open: OpenShop | undefined, list: LoadedList | undefined): OpenShop | undefined {
+  if (open && (form.shop ? sameShop(form.shop, open, list) : !form.shopName || sameName(form.shopName, open.name))) {
+    return open;
+  }
+  const target = list && findWriteTarget(form, undefined, list);
+  return target && { ...target, note: list!.items[target.index]?.note ?? '' };
+}
+
+/** 何も書いていないフォームか（確認の年月は最初から入っているので数えない） */
+export function isBlank(form: NoteForm): boolean {
+  return form.baseNote === '' && form.strava.trim() === '' && !hasContent(toDraft(form));
 }
 
 /** 既存のメモをフォームに読み込む。項目にできない行や語も extra に残し、書き直しで失わないようにする */

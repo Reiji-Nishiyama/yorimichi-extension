@@ -6,6 +6,11 @@
 /** 「作成者名·31 か所·共有リスト」の件数部分 */
 const COUNT_LINE = /(?:^|[·・•⋅])\s*([\d,]+)\s*[かカヶケ箇]所\s*(?=$|[·・•⋅])/;
 
+/** 未記入のお店にあり、押すとメモの入力欄が出るボタン */
+export function isAddNoteButton(el: Element): boolean {
+  return el.matches('button, [role="button"]') && el.getAttribute('aria-label')?.trim() === 'メモを追加';
+}
+
 /** アイコンフォントの文字（私用領域）とゼロ幅文字を除き、行ごとに整える */
 export function cleanLines(text: string): string[] {
   return text

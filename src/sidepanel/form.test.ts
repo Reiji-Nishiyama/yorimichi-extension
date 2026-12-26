@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatNote } from '../shared/note/format';
 import { parseNote } from '../shared/note/parse';
-import { findWriteTarget, formFromNote, hasContent, hasInvalidStrava, newForm, toDraft, type NoteForm } from './form';
+import { findFormShop, findOpenShop, findWriteTarget, formFromNote, hasContent, hasInvalidStrava, newForm, toDraft, type NoteForm } from './form';
 
 const form = (change: Partial<NoteForm> = {}): NoteForm => ({ ...newForm(new Date(2026, 8, 5)), ...change });
 const text = (change: Partial<NoteForm>) => formatNote(toDraft(form(change)));
@@ -101,5 +101,36 @@ describe('入力するお店を決める', () => {
   });
   it('別のリストのお店には入力しない', () => {
     expect(findWriteTarget(form({ shop: { ...b2, listId: 'X' } }), undefined, list)).toBeUndefined();
+  });
+});
+
+describe('開いているお店を決める', () => {
+  const item = (index: number, name: string, note = '') => ({ index, name, subtitle: '', note });
+  const listOf = (...items: ReturnType<typeof item>[]) => ({ listId: 'L', items, total: items.length, complete: true });
+  const page = { kind: 'place' as const, listId: 'L', placeName: 'A店' };
+
+  it('画面の一覧から読めた、いまのメモを優先する', () => {
+    const open = findOpenShop({ ...page, openItem: item(1, 'A店', '新') }, listOf(item(0, 'A店', '旧')));
+    expect(open).toEqual({ listId: 'L', index: 1, name: 'A店', note: '新' });
+    expect(findOpenShop({ ...page, openItem: item(0, 'A店') }, undefined)?.index).toBe(0);
+  });
+  it('画面から読めなければ、読み込んだ同じリストから探す', () => {
+    expect(findOpenShop(page, listOf(item(0, 'A店', '旧')))?.note).toBe('旧');
+    expect(findOpenShop(page, { ...listOf(item(0, 'A店')), listId: 'X' })).toBeUndefined();
+    expect(findOpenShop(page, listOf(item(0, 'B店')))).toBeUndefined();
+  });
+  it('同じ店名が複数あれば決めない', () => {
+    expect(findOpenShop({ ...page, openItem: item(0, 'A店') }, listOf(item(0, 'A店'), item(1, 'A店')))).toBeUndefined();
+  });
+  it('濁点の表し方や空白の違いは、同じ店名とみなす', () => {
+    const name = 'ぎょギョ魚の 三太郎';
+    expect(findOpenShop({ ...page, placeName: name.normalize('NFD') }, listOf(item(0, name)))?.name).toBe(name);
+  });
+  it('別のお店のフォームは、開いているお店に入力しない', () => {
+    const open = { listId: 'L', index: 0, name: 'A店', note: '' };
+    const shop = { listId: 'L', index: 1, name: 'B店' };
+    expect(findFormShop(form({ shop }), open, listOf(item(0, 'A店'), item(1, 'B店', 'メモ')))).toEqual({ ...shop, note: 'メモ' });
+    expect(findFormShop(form({ shop }), open, undefined)).toBeUndefined();
+    expect(findFormShop(form(), open, undefined)).toEqual(open);
   });
 });
